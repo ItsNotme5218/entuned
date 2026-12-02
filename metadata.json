@@ -1,0 +1,6 @@
+{
+  "name": "Entuned",
+  "description": "Interactive music-theory learning studio covering piano geography, notation, rhythm, intervals, scales, chords, harmony, and advanced theory.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
