@@ -1,5 +1,5 @@
 import { ALL_NODES, UNITS, getNodeById, getUnitById } from '../data/curriculum';
-import { AppSettings, ExperienceLevel, InstrumentFocus, LearnerProgress } from '../types/theory';
+import { AppSettings, ExperienceLevel, InstrumentFocus, LearnerProgress, LessonNode } from '../types/theory';
 
 const PROGRESS_KEY = 'entuned_progress_v1';
 const SETTINGS_KEY = 'entuned_settings_v1';
@@ -250,3 +250,270 @@ export function isNodeUnlocked(nodeId: string, progress: LearnerProgress): boole
   const prev = ALL_NODES[idx - 1];
   return progress.completedNodeIds.includes(prev.id);
 }
+
+export function calculateSessionXpAndPass(
+  node: LessonNode,
+  correctCount: number,
+  totalCount: number,
+  isRefillMode: boolean
+): {
+  accuracy: number;
+  accuracyPct: number;
+  passed: boolean;
+  xpEarned: number;
+} {
+  const safeCorrect = Math.max(0, correctCount);
+  const accuracy =
+    totalCount > 0 ? Math.max(0, Math.min(1, safeCorrect / totalCount)) : 0;
+  const accuracyPct = Math.round(accuracy * 100);
+
+  if (isRefillMode) {
+    return {
+      accuracy,
+      accuracyPct,
+      passed: true,
+      xpEarned: 15,
+    };
+  }
+
+  const threshold = node.passThreshold ?? 0.8;
+
+  if (node.kind === 'lesson') {
+    const passed = totalCount > 0 && accuracy >= threshold;
+    const rawXp = passed
+      ? node.xpReward
+      : Math.round(node.xpReward * accuracy);
+    const xpEarned = Math.min(node.xpReward, Math.max(0, rawXp));
+    return {
+      accuracy,
+      accuracyPct,
+      passed,
+      xpEarned,
+    };
+  }
+
+  // Check-in quiz nodes
+  const passed = totalCount > 0 ? accuracy >= threshold : true;
+  return {
+    accuracy,
+    accuracyPct,
+    passed,
+    xpEarned: passed ? node.xpReward : 15,
+  };
+}
+
+export function getYesterdayKey(referenceDate: Date = new Date()): string {
+  const yesterdayDate = new Date(referenceDate);
+  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+  return `${yesterdayDate.getFullYear()}-${String(yesterdayDate.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(yesterdayDate.getDate()).padStart(2, '0')}`;
+}
+
+export function applySessionCompletion(
+  progress: LearnerProgress,
+  result: {
+    nodeId: string;
+    correctCount: number;
+    totalCount: number;
+    xpEarned?: number;
+    isRefillMode: boolean;
+  },
+  today: string = getTodayKey(),
+  yesterday: string = getYesterdayKey()
+): {
+  nextProgress: LearnerProgress;
+  passed: boolean;
+  stepsBack: number;
+  message: string;
+  newlyEarnedBadgeIds: string[];
+  streakJustLit: boolean;
+  newStreakDays: number;
+  xpEarned: number;
+} {
+  const node = getNodeById(result.nodeId);
+
+  if (result.isRefillMode) {
+    const xpEarned = 15;
+    const wasLitToday = (progress.weeklyXp[today] ?? 0) > 0 && progress.streakDays > 0;
+    let nextStreak = progress.streakDays;
+    if (progress.streakDays === 0 || !progress.lastActiveDate) {
+      nextStreak = 1;
+    } else if (progress.lastActiveDate !== today) {
+      nextStreak = progress.lastActiveDate === yesterday ? progress.streakDays + 1 : 1;
+    }
+    const streakLitNow = !wasLitToday;
+
+    const updated: LearnerProgress = {
+      ...progress,
+      xp: progress.xp + xpEarned,
+      streakDays: nextStreak,
+      lastActiveDate: today,
+      weeklyXp: {
+        ...progress.weeklyXp,
+        [today]: (progress.weeklyXp[today] ?? 0) + xpEarned,
+      },
+      hearts: Math.min(5, progress.hearts + 2),
+    };
+    const badges = evaluateBadges(updated);
+    const newlyEarnedBadgeIds = badges.filter((b) => !progress.earnedBadgeIds.includes(b));
+
+    return {
+      nextProgress: { ...updated, earnedBadgeIds: badges },
+      passed: true,
+      stepsBack: 0,
+      message: 'Hearts refilled.',
+      newlyEarnedBadgeIds,
+      streakJustLit: streakLitNow,
+      newStreakDays: nextStreak,
+      xpEarned,
+    };
+  }
+
+  if (!node) {
+    return {
+      nextProgress: progress,
+      passed: true,
+      stepsBack: 0,
+      message: 'Session complete.',
+      newlyEarnedBadgeIds: [],
+      streakJustLit: false,
+      newStreakDays: progress.streakDays,
+      xpEarned: 0,
+    };
+  }
+
+  const calc = calculateSessionXpAndPass(
+    node,
+    result.correctCount,
+    result.totalCount,
+    false
+  );
+  const xpEarned =
+    typeof result.xpEarned === 'number'
+      ? Math.min(node.xpReward, Math.max(0, calc.xpEarned))
+      : calc.xpEarned;
+
+  const wasLitToday = (progress.weeklyXp[today] ?? 0) > 0 && progress.streakDays > 0;
+  let nextStreak = progress.streakDays;
+  let nextLastActive = progress.lastActiveDate;
+  if (xpEarned > 0) {
+    if (progress.streakDays === 0 || !progress.lastActiveDate) {
+      nextStreak = 1;
+    } else if (progress.lastActiveDate !== today) {
+      nextStreak = progress.lastActiveDate === yesterday ? progress.streakDays + 1 : 1;
+    }
+    nextLastActive = today;
+  }
+  const streakLitNow = !wasLitToday && xpEarned > 0;
+
+  const nextWeeklyXp =
+    xpEarned > 0
+      ? {
+          ...progress.weeklyXp,
+          [today]: (progress.weeklyXp[today] ?? 0) + xpEarned,
+        }
+      : progress.weeklyXp;
+
+  if (node.kind === 'lesson') {
+    if (calc.passed) {
+      const updatedCompleted = Array.from(new Set([...progress.completedNodeIds, node.id]));
+      const idx = ALL_NODES.findIndex((n) => n.id === node.id);
+      const nextNode = ALL_NODES[idx + 1] ?? node;
+      const nextActive =
+        progress.activeNodeId === node.id || !progress.completedNodeIds.includes(progress.activeNodeId)
+          ? nextNode.id
+          : progress.activeNodeId;
+
+      const updated: LearnerProgress = {
+        ...progress,
+        xp: progress.xp + xpEarned,
+        streakDays: nextStreak,
+        lastActiveDate: nextLastActive,
+        weeklyXp: nextWeeklyXp,
+        completedNodeIds: updatedCompleted,
+        activeNodeId: nextActive,
+        lastCheckinMessage: null,
+      };
+      const badges = evaluateBadges(updated);
+      const newlyEarnedBadgeIds = badges.filter((b) => !progress.earnedBadgeIds.includes(b));
+
+      return {
+        nextProgress: { ...updated, earnedBadgeIds: badges },
+        passed: true,
+        stepsBack: 0,
+        message: 'Lesson completed!',
+        newlyEarnedBadgeIds,
+        streakJustLit: streakLitNow,
+        newStreakDays: nextStreak,
+        xpEarned,
+      };
+    }
+
+    // Failed lesson: do NOT mark completed, do NOT advance activeNodeId, do NOT award completion badges
+    const nextActive = progress.completedNodeIds.includes(node.id)
+      ? progress.activeNodeId
+      : node.id;
+
+    const updated: LearnerProgress = {
+      ...progress,
+      xp: progress.xp + xpEarned,
+      streakDays: nextStreak,
+      lastActiveDate: nextLastActive,
+      weeklyXp: nextWeeklyXp,
+      completedNodeIds: progress.completedNodeIds,
+      activeNodeId: nextActive,
+      lastCheckinMessage: null,
+    };
+    const badges = evaluateBadges(updated);
+    const newlyEarnedBadgeIds = badges.filter((b) => !progress.earnedBadgeIds.includes(b));
+
+    return {
+      nextProgress: { ...updated, earnedBadgeIds: badges },
+      passed: false,
+      stepsBack: 0,
+      message: `Almost there! Reach ${Math.round((node.passThreshold ?? 0.8) * 100)}% accuracy to complete "${node.title}".`,
+      newlyEarnedBadgeIds,
+      streakJustLit: streakLitNow,
+      newStreakDays: nextStreak,
+      xpEarned,
+    };
+  }
+
+  // Mid-unit or End-of-unit Check-In evaluation
+  const checkOutcome = resolveCheckinOutcome(
+    progress,
+    node.id,
+    result.correctCount,
+    result.totalCount
+  );
+  const updated: LearnerProgress = {
+    ...progress,
+    xp: progress.xp + xpEarned,
+    streakDays: nextStreak,
+    lastActiveDate: nextLastActive,
+    weeklyXp: nextWeeklyXp,
+    completedNodeIds: checkOutcome.completedNodeIds,
+    activeNodeId: checkOutcome.nextActiveNodeId,
+    lastCheckinMessage: {
+      type: checkOutcome.passed ? 'passed' : 'review_sent_back',
+      message: checkOutcome.message,
+      movedToNodeId: checkOutcome.nextActiveNodeId,
+    },
+  };
+  const badges = evaluateBadges(updated);
+  const newlyEarnedBadgeIds = badges.filter((b) => !progress.earnedBadgeIds.includes(b));
+
+  return {
+    nextProgress: { ...updated, earnedBadgeIds: badges },
+    passed: checkOutcome.passed,
+    stepsBack: checkOutcome.stepsBack,
+    message: checkOutcome.message,
+    newlyEarnedBadgeIds,
+    streakJustLit: streakLitNow,
+    newStreakDays: nextStreak,
+    xpEarned,
+  };
+}
+

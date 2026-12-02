@@ -13,6 +13,7 @@ import {
 import { BADGES, getAllExercisesMap } from '../data/curriculum';
 import { audioEngine } from '../lib/audioEngine';
 import { midiToNoteName, midiToPitchClass } from '../lib/musicTheory';
+import { calculateSessionXpAndPass } from '../lib/storage';
 import { AppSettings, Exercise, LessonNode, LearnerProgress } from '../types/theory';
 import { InteractivePiano } from './InteractivePiano';
 import { MusicStaffSVG } from './MusicStaffSVG';
@@ -57,6 +58,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
   onStartRefillFromOutOfHearts,
   onCompleteSession,
   onExit,
+  onOpenNextNode,
 }) => {
   const refillExercises = useMemo(() => {
     if (!isRefillMode) return [];
@@ -195,6 +197,22 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
     }
   };
 
+  const handleRetryLesson = () => {
+    if (progress.hearts <= 0) {
+      onStartRefillFromOutOfHearts();
+      return;
+    }
+    setStepIdx(0);
+    setSelectedOptionId(null);
+    setSelectedStaffLetter(null);
+    setSelectedPianoMidi(null);
+    setSelectedChordMidis([]);
+    setCheckedStatus('idle');
+    setCorrectCount(0);
+    setOutOfHearts(false);
+    setSummary(null);
+  };
+
   const handleAdvance = () => {
     if (stepIdx + 1 < totalSteps) {
       setStepIdx((s) => s + 1);
@@ -202,15 +220,14 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
       return;
     }
 
-    // Complete session
+    // Complete session with accuracy-aware XP & pass evaluation
     const totalQ = activeExercises.length;
-    const xpEarned = isRefillMode
-      ? 15
-      : node.kind === 'lesson'
-      ? node.xpReward
-      : correctCount / Math.max(1, totalQ) >= (node.passThreshold ?? 0.8)
-      ? node.xpReward
-      : 15;
+    const { xpEarned } = calculateSessionXpAndPass(
+      node,
+      correctCount,
+      totalQ,
+      isRefillMode
+    );
 
     const outcome = onCompleteSession({
       nodeId: node.id,
@@ -235,6 +252,9 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
     : Math.round(((stepIdx + (checkedStatus !== 'idle' ? 0.72 : 0.15)) / Math.max(1, totalSteps)) * 100);
 
   if (summary) {
+    const totalQ = activeExercises.length;
+    const accuracyPct = totalQ > 0 ? Math.round((correctCount / totalQ) * 100) : 0;
+
     return (
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -261,12 +281,18 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               {isRefillMode
                 ? 'Practice Refill Complete'
                 : node.kind === 'lesson'
-                ? 'Lesson Complete'
+                ? summary.passed
+                  ? 'Lesson Passed'
+                  : 'Lesson Needs Review'
                 : 'Check-In Results'}
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#FAF6EE]">
               {isRefillMode
                 ? 'Hearts refilled'
+                : node.kind === 'lesson'
+                ? summary.passed
+                  ? 'Lesson completed!'
+                  : 'Keep practicing!'
                 : summary.passed
                 ? 'Strong work'
                 : 'Quick review scheduled'}
@@ -275,7 +301,9 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               {isRefillMode
                 ? 'You completed the practice drill and restored +2 hearts.'
                 : node.kind === 'lesson'
-                ? `You finished "${node.title}" cleanly.`
+                ? summary.passed
+                  ? `Great work on "${node.title}". The next lesson is ready.`
+                  : summary.message
                 : summary.message}
             </p>
           </div>
@@ -284,14 +312,22 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             <div className="rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-4">
               <p className="text-xs text-[#8FA3C4]">Accuracy</p>
               <p className="mt-1 font-mono-num text-xl font-bold text-[#FAF6EE]">
-                {correctCount}/{activeExercises.length}
+                {correctCount}/{totalQ}
+                <span className="ml-1.5 text-sm font-medium text-[#8FA3C4]">
+                  ({accuracyPct}%)
+                </span>
               </p>
             </div>
             <div className="rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-4">
               <p className="text-xs text-[#8FA3C4]">XP Earned</p>
               <p className="mt-1 font-mono-num text-xl font-bold text-[#22D3EE]">
-                +{summary.xpEarned}
+                +{summary.xpEarned} XP
               </p>
+              {!isRefillMode && node.kind === 'lesson' && !summary.passed && (
+                <p className="mt-0.5 font-mono-num text-[11px] text-[#8FA3C4]">
+                  of {node.xpReward} XP max
+                </p>
+              )}
             </div>
           </div>
 
@@ -329,15 +365,53 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             </div>
           )}
 
-          <div className="pt-2 flex justify-center">
-            <button
-              type="button"
-              onClick={onExit}
-              className="tactile-btn inline-flex items-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-7 py-3 text-sm font-bold text-[#082F49] hover:bg-[#38E2FB] whitespace-nowrap shrink-0"
-            >
-              <span>Return to Roadmap</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            {!isRefillMode && node.kind === 'lesson' && !summary.passed ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleRetryLesson}
+                  className="tactile-btn inline-flex items-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-6 py-3 text-sm font-bold text-[#082F49] hover:bg-[#38E2FB] whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  <span>{progress.hearts <= 0 ? 'Refill hearts to retry' : 'Retry lesson'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onExit}
+                  className="tactile-btn inline-flex items-center gap-2 rounded-xl border border-[#FAF6EE]/12 bg-[#172544] px-6 py-3 text-sm font-semibold text-[#C5D1E4] hover:text-[#FAF6EE] whitespace-nowrap shrink-0"
+                >
+                  <span>Return to Roadmap</span>
+                </button>
+              </>
+            ) : !isRefillMode && summary.passed && onOpenNextNode ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenNextNode}
+                  className="tactile-btn inline-flex items-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-7 py-3 text-sm font-bold text-[#082F49] hover:bg-[#38E2FB] whitespace-nowrap shrink-0"
+                >
+                  <span>Continue to next lesson</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onExit}
+                  className="tactile-btn inline-flex items-center gap-2 rounded-xl border border-[#FAF6EE]/12 bg-[#172544] px-6 py-3 text-sm font-semibold text-[#C5D1E4] hover:text-[#FAF6EE] whitespace-nowrap shrink-0"
+                >
+                  <span>Return to Roadmap</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onExit}
+                className="tactile-btn inline-flex items-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-7 py-3 text-sm font-bold text-[#082F49] hover:bg-[#38E2FB] whitespace-nowrap shrink-0"
+              >
+                <span>Return to Roadmap</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
       </motion.div>

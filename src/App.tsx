@@ -13,12 +13,10 @@ import { ALL_NODES, getNodeById } from './data/curriculum';
 import { audioEngine } from './lib/audioEngine';
 import {
   applyOnboardingSelection,
+  applySessionCompletion,
   createInitialProgress,
-  evaluateBadges,
-  getTodayKey,
   loadProgress,
   loadSettings,
-  resolveCheckinOutcome,
   saveProgress,
   saveSettings,
 } from './lib/storage';
@@ -125,128 +123,19 @@ export function App() {
     xpEarned: number;
     isRefillMode: boolean;
   }) => {
-    const today = getTodayKey();
-    const yesterdayDate = new Date();
-    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-    const yKey = `${yesterdayDate.getFullYear()}-${String(yesterdayDate.getMonth() + 1).padStart(
-      2,
-      '0'
-    )}-${String(yesterdayDate.getDate()).padStart(2, '0')}`;
-
-    const wasLitToday = (progress.weeklyXp[today] ?? 0) > 0 && progress.streakDays > 0;
-    let nextStreak = progress.streakDays;
-    if (progress.streakDays === 0 || !progress.lastActiveDate) {
-      nextStreak = 1;
-    } else if (progress.lastActiveDate !== today) {
-      nextStreak = progress.lastActiveDate === yKey ? progress.streakDays + 1 : 1;
-    }
-    const streakLitNow = !wasLitToday && result.xpEarned > 0;
-    if (streakLitNow) {
+    const outcome = applySessionCompletion(progress, result);
+    if (outcome.streakJustLit) {
       setStreakJustLit(true);
     }
-
-    const nextWeeklyXp = {
-      ...progress.weeklyXp,
-      [today]: (progress.weeklyXp[today] ?? 0) + result.xpEarned,
-    };
-
-    if (result.isRefillMode) {
-      const updated: LearnerProgress = {
-        ...progress,
-        xp: progress.xp + result.xpEarned,
-        streakDays: nextStreak,
-        lastActiveDate: today,
-        weeklyXp: nextWeeklyXp,
-        hearts: Math.min(5, progress.hearts + 2),
-      };
-      const badges = evaluateBadges(updated);
-      const newlyEarnedBadgeIds = badges.filter((b) => !progress.earnedBadgeIds.includes(b));
-      setProgress({ ...updated, earnedBadgeIds: badges });
-      return {
-        passed: true,
-        stepsBack: 0,
-        message: 'Hearts refilled.',
-        newlyEarnedBadgeIds,
-        streakJustLit: streakLitNow,
-        newStreakDays: nextStreak,
-      };
-    }
-
-    const node = getNodeById(result.nodeId);
-    if (!node) {
-      return {
-        passed: true,
-        stepsBack: 0,
-        message: 'Session complete.',
-        newlyEarnedBadgeIds: [],
-        streakJustLit: streakLitNow,
-        newStreakDays: nextStreak,
-      };
-    }
-
-    if (node.kind === 'lesson') {
-      const updatedCompleted = Array.from(new Set([...progress.completedNodeIds, node.id]));
-      const idx = ALL_NODES.findIndex((n) => n.id === node.id);
-      const nextNode = ALL_NODES[idx + 1] ?? node;
-      const nextActive =
-        progress.activeNodeId === node.id || !progress.completedNodeIds.includes(progress.activeNodeId)
-          ? nextNode.id
-          : progress.activeNodeId;
-
-      const updated: LearnerProgress = {
-        ...progress,
-        xp: progress.xp + result.xpEarned,
-        streakDays: nextStreak,
-        lastActiveDate: today,
-        weeklyXp: nextWeeklyXp,
-        completedNodeIds: updatedCompleted,
-        activeNodeId: nextActive,
-        lastCheckinMessage: null,
-      };
-      const badges = evaluateBadges(updated);
-      const newlyEarnedBadgeIds = badges.filter((b) => !progress.earnedBadgeIds.includes(b));
-      setProgress({ ...updated, earnedBadgeIds: badges });
-      return {
-        passed: true,
-        stepsBack: 0,
-        message: 'Lesson complete.',
-        newlyEarnedBadgeIds,
-        streakJustLit: streakLitNow,
-        newStreakDays: nextStreak,
-      };
-    }
-
-    const checkOutcome = resolveCheckinOutcome(
-      progress,
-      node.id,
-      result.correctCount,
-      result.totalCount
-    );
-    const updated: LearnerProgress = {
-      ...progress,
-      xp: progress.xp + result.xpEarned,
-      streakDays: nextStreak,
-      lastActiveDate: today,
-      weeklyXp: nextWeeklyXp,
-      completedNodeIds: checkOutcome.completedNodeIds,
-      activeNodeId: checkOutcome.nextActiveNodeId,
-      lastCheckinMessage: {
-        type: checkOutcome.passed ? 'passed' : 'review_sent_back',
-        message: checkOutcome.message,
-        movedToNodeId: checkOutcome.nextActiveNodeId,
-      },
-    };
-    const badges = evaluateBadges(updated);
-    const newlyEarnedBadgeIds = badges.filter((b) => !progress.earnedBadgeIds.includes(b));
-    setProgress({ ...updated, earnedBadgeIds: badges });
+    setProgress(outcome.nextProgress);
 
     return {
-      passed: checkOutcome.passed,
-      stepsBack: checkOutcome.stepsBack,
-      message: checkOutcome.message,
-      newlyEarnedBadgeIds,
-      streakJustLit: streakLitNow,
-      newStreakDays: nextStreak,
+      passed: outcome.passed,
+      stepsBack: outcome.stepsBack,
+      message: outcome.message,
+      newlyEarnedBadgeIds: outcome.newlyEarnedBadgeIds,
+      streakJustLit: outcome.streakJustLit,
+      newStreakDays: outcome.newStreakDays,
     };
   };
 
@@ -402,6 +291,21 @@ export function App() {
                   }
                   onCompleteSession={handleCompleteSession}
                   onExit={() => setRunningSession(null)}
+                  onOpenNextNode={
+                    (() => {
+                      const idx = ALL_NODES.findIndex((n) => n.id === activeSessionNode.id);
+                      const nextNode = idx >= 0 ? ALL_NODES[idx + 1] : undefined;
+                      if (!nextNode) return undefined;
+                      return () => {
+                        setStreakJustLit(false);
+                        if (progress.hearts === 0) {
+                          setRunningSession({ nodeId: nextNode.id, isRefillMode: true });
+                        } else {
+                          setRunningSession({ nodeId: nextNode.id, isRefillMode: false });
+                        }
+                      };
+                    })()
+                  }
                 />
               </motion.div>
             ) : (
