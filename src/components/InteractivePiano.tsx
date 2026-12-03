@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   KEYBOARD_SHORTCUT_TO_MIDI,
   PianoKeyInfo,
   buildPianoKeys,
+  midiToNoteName,
 } from '../lib/musicTheory';
 import { audioEngine } from '../lib/audioEngine';
 
@@ -15,8 +17,10 @@ interface InteractivePianoProps {
   selectedMidis?: number[];
   correctMidis?: number[];
   wrongMidis?: number[];
+  playingMidis?: number[];
   disabled?: boolean;
   enableKeyboardInput?: boolean;
+  allowOctaveShift?: boolean;
   onKeyPress?: (key: PianoKeyInfo) => void;
   compact?: boolean;
 }
@@ -30,19 +34,37 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
   selectedMidis = [],
   correctMidis = [],
   wrongMidis = [],
+  playingMidis,
   disabled = false,
   enableKeyboardInput = false,
+  allowOctaveShift = false,
   onKeyPress,
   compact = false,
 }) => {
-  const keys = useMemo(() => buildPianoKeys(startMidi, endMidi), [startMidi, endMidi]);
+  const [octaveOffset, setOctaveOffset] = useState(0); // -1, 0, +1
+  const effectiveStart = startMidi + octaveOffset * 12;
+  const effectiveEnd = endMidi + octaveOffset * 12;
+
+  const keys = useMemo(
+    () => buildPianoKeys(effectiveStart, effectiveEnd),
+    [effectiveStart, effectiveEnd]
+  );
   const whiteKeys = useMemo(() => keys.filter((k) => !k.isBlack), [keys]);
   const blackKeys = useMemo(() => keys.filter((k) => k.isBlack), [keys]);
   const [pressedMidis, setPressedMidis] = useState<number[]>([]);
+  const [enginePlayingMidis, setEnginePlayingMidis] = useState<number[]>([]);
+  const lastPointerTriggeredRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (playingMidis !== undefined) return;
+    return audioEngine.subscribePlayingMidis(setEnginePlayingMidis);
+  }, [playingMidis]);
+
+  const activePlaying = playingMidis ?? enginePlayingMidis;
 
   const triggerKey = (key: PianoKeyInfo) => {
     if (disabled) return;
-    audioEngine.playNote(key.midi, 0.8, 0.34);
+    audioEngine.playNote(key.midi, 0.85, 0.34);
     setPressedMidis((prev) => (prev.includes(key.midi) ? prev : [...prev, key.midi]));
     window.setTimeout(() => {
       setPressedMidis((prev) => prev.filter((m) => m !== key.midi));
@@ -56,12 +78,16 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
         return;
       }
-      const midi = KEYBOARD_SHORTCUT_TO_MIDI[e.key.toLowerCase()];
-      if (midi === undefined) return;
-      const matchedKey = keys.find((k) => k.midi === midi);
+      const baseMidi = KEYBOARD_SHORTCUT_TO_MIDI[e.key.toLowerCase()];
+      if (baseMidi === undefined) return;
+      const shiftedMidi = baseMidi + octaveOffset * 12;
+      const matchedKey = keys.find((k) => k.midi === shiftedMidi);
       if (matchedKey) {
         triggerKey(matchedKey);
       }
@@ -70,140 +96,203 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enableKeyboardInput, disabled, keys, onKeyPress]);
+  }, [enableKeyboardInput, disabled, keys, octaveOffset, onKeyPress]);
 
   const whiteCount = whiteKeys.length;
   const whiteHeightClass = compact ? 'h-32 sm:h-36' : 'h-40 sm:h-48';
   const blackHeightClass = compact ? 'h-20 sm:h-22' : 'h-24 sm:h-28';
 
   return (
-    <div className="w-full overflow-x-auto pb-1">
-      <div
-        className="relative mx-auto min-w-[540px] max-w-4xl select-none rounded-xl border border-[#FAF6EE]/12 bg-[#070D19] p-2.5 shadow-inner"
-        role="group"
-        aria-label="Interactive two-octave piano keyboard"
-      >
-        <div className={`relative flex w-full ${whiteHeightClass}`}>
-          {whiteKeys.map((key) => {
-            const isPressed = pressedMidis.includes(key.midi);
-            const isCorrect = correctMidis.includes(key.midi);
-            const isWrong = wrongMidis.includes(key.midi);
-            const isSelected = selectedMidis.includes(key.midi);
-            const isHighlighted = highlightedMidis.includes(key.midi);
-            const isMiddleC = key.midi === 60;
-
-            let surfaceClasses =
-              'bg-[#FAF6EE] hover:bg-[#EFE9DC] text-[#0A1120] border-[#CBD5E1]';
-            if (isCorrect) {
-              surfaceClasses =
-                'bg-[#34D399] text-[#052E16] border-[#10B981]';
-            } else if (isWrong) {
-              surfaceClasses =
-                'bg-[#FB7185] text-[#4C0519] border-[#E11D48]';
-            } else if (isSelected) {
-              surfaceClasses =
-                'bg-[#22D3EE] text-[#082F49] border-[#06B6D4]';
-            } else if (isHighlighted) {
-              surfaceClasses =
-                'bg-[#A5F3FC] text-[#082F49] border-[#22D3EE]';
-            } else if (isPressed) {
-              surfaceClasses =
-                'bg-[#CFFAFE] text-[#0A1120] border-[#22D3EE]';
-            }
-
-            return (
+    <div className="space-y-2">
+      {allowOctaveShift && (
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-mono-num text-[#8FA3C4]">
+            Range: <strong className="text-[#FAF6EE]">{midiToNoteName(effectiveStart)} – {midiToNoteName(effectiveEnd)}</strong>
+          </span>
+          <div className="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={octaveOffset <= -1}
+              onClick={() => setOctaveOffset((o) => Math.max(-1, o - 1))}
+              aria-label="Shift piano down one octave"
+              className="tactile-btn inline-flex items-center gap-1 rounded-lg border border-[#FAF6EE]/12 bg-[#0D162B] px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-[#C5D1E4] hover:text-[#FAF6EE] disabled:opacity-40"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Octave -</span>
+            </button>
+            {octaveOffset !== 0 && (
               <button
-                key={key.midi}
                 type="button"
-                disabled={disabled}
-                onClick={() => triggerKey(key)}
-                aria-label={`Piano key ${key.noteName}`}
-                className={`relative flex-1 mx-[1.5px] rounded-b-lg rounded-t-sm border-b-4 transition-transform duration-100 flex flex-col items-center justify-end pb-2 focus-visible:z-30 ${surfaceClasses} ${
-                  isPressed ? 'translate-y-[2px] border-b-2' : ''
-                }`}
+                onClick={() => setOctaveOffset(0)}
+                className="tactile-btn rounded-lg border border-[#FAF6EE]/12 bg-[#0D162B] px-2.5 py-1.5 min-h-[36px] text-xs font-mono-num text-[#22D3EE]"
               >
-                {isMiddleC && !isSelected && !isHighlighted && !isCorrect && (
-                  <span
-                    className="mb-1 h-1.5 w-1.5 rounded-full bg-[#0891B2]"
-                    title="Middle C (C4)"
-                  />
-                )}
-                {showLabels && (
-                  <span className="font-mono-num text-[11px] font-semibold leading-none tracking-tight">
-                    {key.pitchClass}
-                    <span className="text-[9px] opacity-70">{key.octave}</span>
-                  </span>
-                )}
-                {showShortcuts && key.keyboardShortcut && (
-                  <span className="mt-1 font-mono-num text-[9px] opacity-55">
-                    {key.keyboardShortcut}
-                  </span>
-                )}
+                Reset
               </button>
-            );
-          })}
+            )}
+            <button
+              type="button"
+              disabled={octaveOffset >= 1}
+              onClick={() => setOctaveOffset((o) => Math.min(1, o + 1))}
+              aria-label="Shift piano up one octave"
+              className="tactile-btn inline-flex items-center gap-1 rounded-lg border border-[#FAF6EE]/12 bg-[#0D162B] px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-[#C5D1E4] hover:text-[#FAF6EE] disabled:opacity-40"
+            >
+              <span>Octave +</span>
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
-          {/* Black Keys Layer */}
-          {blackKeys.map((key) => {
-            const leftPercent = ((key.whiteIndex + 0.68) / whiteCount) * 100;
-            const widthPercent = (0.64 / whiteCount) * 100;
+      <div className="w-full overflow-x-auto pb-1 touch-pan-x">
+        <div
+          className="relative mx-auto min-w-[540px] max-w-4xl select-none rounded-xl border border-[#FAF6EE]/12 bg-[#070D19] p-2.5 shadow-inner"
+          role="group"
+          aria-label={`Interactive piano keyboard from ${midiToNoteName(effectiveStart)} to ${midiToNoteName(effectiveEnd)}`}
+        >
+          <div className={`relative flex w-full ${whiteHeightClass}`}>
+            {whiteKeys.map((key) => {
+              const isPressed = pressedMidis.includes(key.midi);
+              const isPlaying = activePlaying.includes(key.midi);
+              const isCorrect = correctMidis.includes(key.midi);
+              const isWrong = wrongMidis.includes(key.midi);
+              const isSelected = selectedMidis.includes(key.midi);
+              const isHighlighted = highlightedMidis.includes(key.midi);
+              const isMiddleC = key.midi === 60;
 
-            const isPressed = pressedMidis.includes(key.midi);
-            const isCorrect = correctMidis.includes(key.midi);
-            const isWrong = wrongMidis.includes(key.midi);
-            const isSelected = selectedMidis.includes(key.midi);
-            const isHighlighted = highlightedMidis.includes(key.midi);
+              let surfaceClasses =
+                'bg-[#FAF6EE] hover:bg-[#EFE9DC] text-[#0A1120] border-[#CBD5E1]';
+              if (isCorrect) {
+                surfaceClasses =
+                  'bg-[#34D399] text-[#052E16] border-[#10B981]';
+              } else if (isWrong) {
+                surfaceClasses =
+                  'bg-[#FB7185] text-[#4C0519] border-[#E11D48]';
+              } else if (isSelected) {
+                surfaceClasses =
+                  'bg-[#22D3EE] text-[#082F49] border-[#06B6D4]';
+              } else if (isPressed || isPlaying) {
+                surfaceClasses =
+                  'bg-[#67E8F9] text-[#082F49] border-[#06B6D4]';
+              } else if (isHighlighted) {
+                surfaceClasses =
+                  'bg-[#A5F3FC] text-[#082F49] border-[#22D3EE]';
+              }
 
-            let surfaceClasses =
-              'bg-[#111B33] hover:bg-[#1B2B4F] text-[#FAF6EE] border-[#050912]';
-            if (isCorrect) {
-              surfaceClasses =
-                'bg-[#10B981] text-[#052E16] border-[#059669]';
-            } else if (isWrong) {
-              surfaceClasses =
-                'bg-[#E11D48] text-[#FAF6EE] border-[#9F1239]';
-            } else if (isSelected) {
-              surfaceClasses =
-                'bg-[#0891B2] text-[#FAF6EE] border-[#0E7490]';
-            } else if (isHighlighted) {
-              surfaceClasses =
-                'bg-[#7C3AED] text-[#FAF6EE] border-[#5B21B6]';
-            } else if (isPressed) {
-              surfaceClasses =
-                'bg-[#22D3EE] text-[#082F49] border-[#0891B2]';
-            }
+              return (
+                <button
+                  key={key.midi}
+                  type="button"
+                  disabled={disabled}
+                  onPointerDown={() => {
+                    if (disabled) return;
+                    lastPointerTriggeredRef.current = Date.now();
+                    triggerKey(key);
+                  }}
+                  onClick={() => {
+                    // Keyboard activation (Enter/Space) fires onClick without onPointerDown
+                    if (Date.now() - lastPointerTriggeredRef.current > 350) {
+                      triggerKey(key);
+                    }
+                  }}
+                  aria-label={`Piano key ${key.noteName}${isMiddleC ? ' (Middle C)' : ''}`}
+                  aria-pressed={isSelected || isPlaying || isPressed}
+                  className={`relative flex-1 mx-[1.5px] rounded-b-lg rounded-t-sm border-b-4 transition-transform duration-100 flex flex-col items-center justify-end pb-2 touch-manipulation focus-visible:z-30 ${surfaceClasses} ${
+                    isPressed || isPlaying ? 'translate-y-[2px] border-b-2' : ''
+                  }`}
+                >
+                  {isMiddleC && !isSelected && !isHighlighted && !isCorrect && (
+                    <span
+                      className="mb-1 h-1.5 w-1.5 rounded-full bg-[#0891B2]"
+                      title="Middle C (C4)"
+                    />
+                  )}
+                  {showLabels && (
+                    <span className="font-mono-num text-[11px] font-semibold leading-none tracking-tight">
+                      {key.pitchClass}
+                      <span className="text-[9px] opacity-70">{key.octave}</span>
+                    </span>
+                  )}
+                  {showShortcuts && key.keyboardShortcut && octaveOffset === 0 && (
+                    <span className="mt-1 font-mono-num text-[9px] opacity-55">
+                      {key.keyboardShortcut}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
 
-            return (
-              <button
-                key={key.midi}
-                type="button"
-                disabled={disabled}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  triggerKey(key);
-                }}
-                style={{
-                  left: `${leftPercent}%`,
-                  width: `${widthPercent}%`,
-                }}
-                aria-label={`Piano key ${key.noteName} (${key.flatPitchClass}${key.octave})`}
-                className={`absolute top-0 z-20 ${blackHeightClass} rounded-b-md rounded-t-sm border-b-4 border-x border-t shadow-md transition-transform duration-100 flex flex-col items-center justify-end pb-1.5 focus-visible:z-30 ${surfaceClasses} ${
-                  isPressed ? 'translate-y-[2px] border-b-2' : ''
-                }`}
-              >
-                {showLabels && (
-                  <span className="font-mono-num text-[9px] font-medium leading-tight">
-                    {key.pitchClass}
-                  </span>
-                )}
-                {showShortcuts && key.keyboardShortcut && (
-                  <span className="mt-0.5 font-mono-num text-[8px] opacity-65">
-                    {key.keyboardShortcut}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+            {/* Black Keys Layer */}
+            {blackKeys.map((key) => {
+              const leftPercent = ((key.whiteIndex + 0.68) / whiteCount) * 100;
+              const widthPercent = (0.64 / whiteCount) * 100;
+
+              const isPressed = pressedMidis.includes(key.midi);
+              const isPlaying = activePlaying.includes(key.midi);
+              const isCorrect = correctMidis.includes(key.midi);
+              const isWrong = wrongMidis.includes(key.midi);
+              const isSelected = selectedMidis.includes(key.midi);
+              const isHighlighted = highlightedMidis.includes(key.midi);
+
+              let surfaceClasses =
+                'bg-[#111B33] hover:bg-[#1B2B4F] text-[#FAF6EE] border-[#050912]';
+              if (isCorrect) {
+                surfaceClasses =
+                  'bg-[#10B981] text-[#052E16] border-[#059669]';
+              } else if (isWrong) {
+                surfaceClasses =
+                  'bg-[#E11D48] text-[#FAF6EE] border-[#9F1239]';
+              } else if (isSelected) {
+                surfaceClasses =
+                  'bg-[#0891B2] text-[#FAF6EE] border-[#0E7490]';
+              } else if (isPressed || isPlaying) {
+                surfaceClasses =
+                  'bg-[#22D3EE] text-[#082F49] border-[#0891B2]';
+              } else if (isHighlighted) {
+                surfaceClasses =
+                  'bg-[#7C3AED] text-[#FAF6EE] border-[#5B21B6]';
+              }
+
+              return (
+                <button
+                  key={key.midi}
+                  type="button"
+                  disabled={disabled}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    if (disabled) return;
+                    lastPointerTriggeredRef.current = Date.now();
+                    triggerKey(key);
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (Date.now() - lastPointerTriggeredRef.current > 350) {
+                      triggerKey(key);
+                    }
+                  }}
+                  style={{
+                    left: `${leftPercent}%`,
+                    width: `${widthPercent}%`,
+                  }}
+                  aria-label={`Piano key ${key.noteName} (${key.flatPitchClass}${key.octave})`}
+                  aria-pressed={isSelected || isPlaying || isPressed}
+                  className={`absolute top-0 z-20 ${blackHeightClass} rounded-b-md rounded-t-sm border-b-4 border-x border-t shadow-md transition-transform duration-100 flex flex-col items-center justify-end pb-1.5 touch-manipulation focus-visible:z-30 ${surfaceClasses} ${
+                    isPressed || isPlaying ? 'translate-y-[2px] border-b-2' : ''
+                  }`}
+                >
+                  {showLabels && (
+                    <span className="font-mono-num text-[9px] font-medium leading-tight">
+                      {key.pitchClass}
+                    </span>
+                  )}
+                  {showShortcuts && key.keyboardShortcut && octaveOffset === 0 && (
+                    <span className="mt-0.5 font-mono-num text-[8px] opacity-65">
+                      {key.keyboardShortcut}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

@@ -110,6 +110,7 @@ export interface BadgeDefinition {
   title: string;
   description: string;
   criteriaLabel: string;
+  category?: 'milestone' | 'unit' | 'streak' | 'mastery';
 }
 
 export interface AppSettings {
@@ -118,6 +119,57 @@ export interface AppSettings {
   reducedMotion: boolean;
   showPianoLabels: boolean;
   dailyGoalXp: 20 | 50 | 100;
+  masterVolume: number; // 0.2..1.0
+}
+
+export interface SrsItem {
+  exerciseId: string;
+  unitId: string;
+  conceptTag: string;
+  intervalDays: number;
+  easeFactor: number;
+  nextReviewAt: number; // epoch ms
+  lastReviewedAt?: number;
+  consecutiveCorrect: number;
+  consecutiveIncorrect: number;
+  totalAttempts: number;
+}
+
+export type DailyMixStage = 'recommended' | 'weakness' | 'piano' | 'quiz';
+
+export interface DailyMixItem {
+  exerciseId: string;
+  stage: DailyMixStage;
+  stageLabel: string;
+  xpValue: number;
+}
+
+export interface DailyMixState {
+  dateKey: string;
+  recommendedNodeId: string;
+  items: DailyMixItem[];
+  completedExerciseIds: string[];
+  claimedExerciseIds: string[];
+  completed: boolean;
+  estimatedMinutes: number;
+}
+
+export interface WeeklyChallengeProgress {
+  weekKey: string;
+  lessonsCompleted: number;
+  perfectLessons: number;
+  reviewsOrMixCompleted: number;
+  listeningQuizzesCompleted: number;
+  claimedChallengeIds: string[];
+}
+
+export interface WeeklyChallengeDefinition {
+  id: string;
+  title: string;
+  description: string;
+  target: number;
+  xpReward: number;
+  metric: 'lessonsCompleted' | 'perfectLessons' | 'reviewsOrMixCompleted' | 'listeningQuizzesCompleted';
 }
 
 export interface LearnerProgress {
@@ -129,6 +181,16 @@ export interface LearnerProgress {
   completedNodeIds: string[];
   activeNodeId: string;
   missedExercises: { exerciseId: string; unitId: string; conceptTag: string; missedAt: number }[];
+  srsItems: Record<string, SrsItem>;
+  dailyMix: DailyMixState | null;
+  perfectNodeIds: string[];
+  bestAccuracyByNode: Record<string, number>; // 0..100
+  totalCorrectAnswers: number;
+  totalAnswered: number;
+  srsReviewsCompleted: number;
+  dailyMixesCompleted: number;
+  listeningQuizzesCompleted: number;
+  weeklyChallenge: WeeklyChallengeProgress;
   earnedBadgeIds: string[];
   onboardingCompleted: boolean;
   experienceLevel: ExperienceLevel;
@@ -138,6 +200,27 @@ export interface LearnerProgress {
     message: string;
     movedToNodeId: string;
   } | null;
+}
+
+export type SessionMode = 'curriculum' | 'refill' | 'daily_mix' | 'srs_review';
+
+export interface RichExerciseFeedback {
+  isCorrect: boolean;
+  headline: string;
+  correctAnswerLabel: string;
+  whyWrong?: string;
+  whyRight?: string;
+  conceptExplanation: string;
+  example: string;
+  takeaway: string;
+  demoMidis?: number[];
+  demoKind?: 'note' | 'chord' | 'sequence';
+}
+
+export interface TheoryGlossaryEntry {
+  term: string;
+  shortDef: string;
+  example?: string;
 }
 
 export type AppTab = 'learn' | 'practice' | 'progress' | 'settings';

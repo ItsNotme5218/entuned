@@ -2495,13 +2495,26 @@ export const UNITS: UnitDefinition[] = [
 ];
 
 export const BADGES: BadgeDefinition[] = [
-  { id: 'first-lesson', title: 'First Resonance', description: 'Complete your very first Entuned lesson.', criteriaLabel: '1 lesson completed' },
-  { id: 'unit-1-clear', title: 'Keyboard Navigator', description: 'Pass the Unit 1 Mastery Check-In.', criteriaLabel: 'Unit 1 completed' },
-  { id: 'unit-2-clear', title: 'Staff Reader', description: 'Pass the Unit 2 Mastery Check-In.', criteriaLabel: 'Unit 2 completed' },
-  { id: 'streak-3', title: 'Three-Day Pulse', description: 'Keep an active learning streak for 3 days.', criteriaLabel: '3-day streak' },
-  { id: 'xp-250', title: 'Quarter-Note Club', description: 'Earn 250 total XP across lessons and drills.', criteriaLabel: '250 XP earned' },
-  { id: 'chord-architect', title: 'Chord Architect', description: 'Pass Unit 6 on triads, inversions, and 7ths.', criteriaLabel: 'Unit 6 completed' },
-  { id: 'theory-graduate', title: 'Full Score', description: 'Complete all 8 units in the Entuned curriculum.', criteriaLabel: 'All 8 units cleared' },
+  { id: 'first-lesson', title: 'First Resonance', description: 'Complete your very first Entuned lesson.', criteriaLabel: '1 lesson completed', category: 'milestone' },
+  { id: 'first-perfect', title: 'Clean Take', description: 'Finish any lesson with 100% accuracy.', criteriaLabel: '100% on a lesson', category: 'mastery' },
+  { id: 'first-unit', title: 'Unit Finisher', description: 'Complete any full curriculum unit.', criteriaLabel: '1 unit completed', category: 'unit' },
+  { id: 'unit-1-clear', title: 'Keyboard Navigator', description: 'Pass the Unit 1 Mastery Check-In.', criteriaLabel: 'Unit 1 completed', category: 'unit' },
+  { id: 'unit-2-clear', title: 'Staff Reader', description: 'Pass the Unit 2 Mastery Check-In.', criteriaLabel: 'Unit 2 completed', category: 'unit' },
+  { id: 'unit-3-clear', title: 'Pulse Keeper', description: 'Pass the Unit 3 Mastery Check-In on rhythm & meter.', criteriaLabel: 'Unit 3 completed', category: 'unit' },
+  { id: 'unit-4-clear', title: 'Interval Ear', description: 'Pass the Unit 4 Mastery Check-In on intervals.', criteriaLabel: 'Unit 4 completed', category: 'unit' },
+  { id: 'unit-5-clear', title: 'Key Explorer', description: 'Pass the Unit 5 Mastery Check-In on scales & keys.', criteriaLabel: 'Unit 5 completed', category: 'unit' },
+  { id: 'chord-architect', title: 'Chord Architect', description: 'Pass Unit 6 on triads, inversions, and 7ths.', criteriaLabel: 'Unit 6 completed', category: 'unit' },
+  { id: 'unit-7-clear', title: 'Harmony Builder', description: 'Pass the Unit 7 Mastery Check-In on progressions & cadences.', criteriaLabel: 'Unit 7 completed', category: 'unit' },
+  { id: 'theory-graduate', title: 'Full Score', description: 'Complete all 8 units in the Entuned curriculum.', criteriaLabel: 'All 8 units cleared', category: 'unit' },
+  { id: 'streak-3', title: 'Three-Day Pulse', description: 'Keep an active learning streak for 3 days.', criteriaLabel: '3-day streak', category: 'streak' },
+  { id: 'streak-7', title: 'Seven-Day Measure', description: 'Maintain a full week of daily music practice.', criteriaLabel: '7-day streak', category: 'streak' },
+  { id: 'streak-14', title: 'Fortnight Cadence', description: 'Practice for 14 consecutive days.', criteriaLabel: '14-day streak', category: 'streak' },
+  { id: 'streak-30', title: 'Thirty-Day Virtuoso', description: 'Reach a 30-day unbroken practice streak.', criteriaLabel: '30-day streak', category: 'streak' },
+  { id: 'xp-250', title: 'Quarter-Note Club', description: 'Earn 250 total XP across lessons and drills.', criteriaLabel: '250 XP earned', category: 'mastery' },
+  { id: 'xp-1000', title: 'Grand Staff Scholar', description: 'Earn 1,000 total XP in Entuned.', criteriaLabel: '1,000 XP earned', category: 'mastery' },
+  { id: 'daily-mix-starter', title: 'Daily Ritual', description: 'Complete your first personalized Daily Mix.', criteriaLabel: '1 Daily Mix completed', category: 'milestone' },
+  { id: 'srs-reviewer', title: 'Sharp Memory', description: 'Complete 5 spaced-repetition review exercises.', criteriaLabel: '5 SRS reviews passed', category: 'mastery' },
+  { id: 'ear-sharpener', title: 'Active Listener', description: 'Finish 3 Listening Studio ear-training quizzes.', criteriaLabel: '3 listening quizzes', category: 'mastery' },
 ];
 
 export const ALL_NODES: LessonNode[] = UNITS.flatMap((u) => u.nodes);

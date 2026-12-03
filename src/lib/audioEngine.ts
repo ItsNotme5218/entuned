@@ -1,22 +1,66 @@
 import { midiToFrequency } from './musicTheory';
 import { AudioPromptSpec } from '../types/theory';
 
+type PlayingNotesListener = (midis: number[]) => void;
+
 class EntunedAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private pianoEnabled = true;
   private sfxEnabled = true;
+  private volume = 0.85;
+  private activeMidis = new Map<number, number>(); // midi -> refCount
+  private listeners = new Set<PlayingNotesListener>();
+  private scheduledTimers: number[] = [];
 
-  public configure(opts: { pianoAudioEnabled: boolean; sfxEnabled: boolean }) {
+  public configure(opts: { pianoAudioEnabled: boolean; sfxEnabled: boolean; masterVolume?: number }) {
     this.pianoEnabled = opts.pianoAudioEnabled;
     this.sfxEnabled = opts.sfxEnabled;
+    if (typeof opts.masterVolume === 'number') {
+      this.volume = Math.max(0.15, Math.min(1, opts.masterVolume));
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(0.75 * this.volume, this.ctx.currentTime, 0.02);
+      }
+    }
+  }
+
+  public subscribePlayingMidis(listener: PlayingNotesListener): () => void {
+    this.listeners.add(listener);
+    listener(Array.from(this.activeMidis.keys()));
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emitActiveMidis() {
+    const arr = Array.from(this.activeMidis.keys());
+    this.listeners.forEach((fn) => fn(arr));
+  }
+
+  private markMidiPlaying(midi: number, durationMs: number) {
+    this.activeMidis.set(midi, (this.activeMidis.get(midi) ?? 0) + 1);
+    this.emitActiveMidis();
+    if (typeof window !== 'undefined') {
+      const id = window.setTimeout(() => {
+        const count = (this.activeMidis.get(midi) ?? 1) - 1;
+        if (count <= 0) {
+          this.activeMidis.delete(midi);
+        } else {
+          this.activeMidis.set(midi, count);
+        }
+        this.emitActiveMidis();
+      }, Math.max(120, durationMs));
+      this.scheduledTimers.push(id);
+    }
   }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
       this.compressor = this.ctx.createDynamicsCompressor();
@@ -27,7 +71,7 @@ class EntunedAudioEngine {
       this.compressor.release.setValueAtTime(0.2, this.ctx.currentTime);
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.setValueAtTime(0.75, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(0.75 * this.volume, this.ctx.currentTime);
 
       this.compressor.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
@@ -43,11 +87,13 @@ class EntunedAudioEngine {
   /**
    * Warm electric piano timbre:
    * - Fundamental sine + gentle triangle warmth
-   * - Bell/tine transient harmonic (2x & 3x) with quick decay
+   * - Bell/tine transient harmonic (2x) with quick decay
    * - Smooth low-pass filter sweep
    */
   public playNote(midi: number, durationSec = 0.85, velocity = 0.34, force = false) {
     if (!this.pianoEnabled && !force) return;
+    this.markMidiPlaying(midi, Math.min(750, durationSec * 650));
+
     const ctx = this.ensureContext();
     if (!ctx || !this.compressor) return;
 
@@ -58,7 +104,10 @@ class EntunedAudioEngine {
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(Math.min(4800, freq * 6.5), now);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(450, freq * 2.1), now + Math.min(durationSec, 0.55));
+    filter.frequency.exponentialRampToValueAtTime(
+      Math.max(450, freq * 2.1),
+      now + Math.min(durationSec, 0.55)
+    );
     filter.Q.setValueAtTime(0.7, now);
 
     // Body oscillators
@@ -106,26 +155,28 @@ class EntunedAudioEngine {
   }
 
   public playChord(midis: number[], durationSec = 1.2, arpeggiateMs = 35) {
-    if (!this.pianoEnabled || midis.length === 0) return;
+    if (!this.pianoEnabled || midis.length === 0 || typeof window === 'undefined') return;
     const perNoteVel = Math.max(0.16, 0.42 / Math.sqrt(midis.length));
     midis.forEach((midi, i) => {
-      window.setTimeout(() => {
+      const id = window.setTimeout(() => {
         this.playNote(midi, durationSec, perNoteVel);
       }, i * arpeggiateMs);
+      this.scheduledTimers.push(id);
     });
   }
 
   public playSequence(midis: number[], stepMs = 360, durationSec = 0.6) {
-    if (!this.pianoEnabled) return;
+    if (!this.pianoEnabled || typeof window === 'undefined') return;
     midis.forEach((midi, idx) => {
-      window.setTimeout(() => {
+      const id = window.setTimeout(() => {
         this.playNote(midi, durationSec, 0.3);
       }, idx * stepMs);
+      this.scheduledTimers.push(id);
     });
   }
 
-  public playMetronomeClick(accent = false) {
-    if (!this.pianoEnabled && !this.sfxEnabled) return;
+  public playMetronomeClick(accent = false, force = false) {
+    if (!force && !this.pianoEnabled && !this.sfxEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.compressor) return;
 
@@ -156,15 +207,16 @@ class EntunedAudioEngine {
       this.playChord(prompt.midis, 1.3, prompt.arpeggiateMs ?? 45);
     } else if (prompt.kind === 'sequence' && prompt.midis) {
       this.playSequence(prompt.midis, 320, 0.55);
-    } else if (prompt.kind === 'rhythm' && prompt.pattern) {
+    } else if (prompt.kind === 'rhythm' && prompt.pattern && typeof window !== 'undefined') {
       const bpm = prompt.bpm ?? 96;
       const beatMs = (60 / bpm) * 1000;
       prompt.pattern.forEach((active, idx) => {
-        window.setTimeout(() => {
+        const id = window.setTimeout(() => {
           if (active) {
             this.playMetronomeClick(idx === 0);
           }
         }, idx * beatMs);
+        this.scheduledTimers.push(id);
       });
     }
   }

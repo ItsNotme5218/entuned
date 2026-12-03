@@ -1,4 +1,4 @@
-import { ClefType } from '../types/theory';
+import { ClefType, TheoryGlossaryEntry } from '../types/theory';
 
 export interface PianoKeyInfo {
   midi: number;
@@ -75,6 +75,28 @@ export const KEYBOARD_SHORTCUT_TO_MIDI: Record<string, number> = Object.entries(
   {} as Record<string, number>
 );
 
+export const INTERVAL_NAMES: Record<number, string> = {
+  0: 'Unison',
+  1: 'Minor 2nd (half step)',
+  2: 'Major 2nd (whole step)',
+  3: 'Minor 3rd',
+  4: 'Major 3rd',
+  5: 'Perfect 4th',
+  6: 'Tritone',
+  7: 'Perfect 5th',
+  8: 'Minor 6th',
+  9: 'Major 6th',
+  10: 'Minor 7th',
+  11: 'Major 7th',
+  12: 'Octave',
+};
+
+export function getIntervalName(semitones: number): string {
+  const abs = Math.abs(semitones);
+  if (INTERVAL_NAMES[abs]) return INTERVAL_NAMES[abs];
+  return `${abs} semitones`;
+}
+
 export interface ScaleDefinition {
   id: string;
   name: string;
@@ -127,6 +149,166 @@ export const ROOT_OPTIONS = [
   { label: 'Bb', midiBase: 70, preferFlat: true },
   { label: 'B', midiBase: 71, preferFlat: false },
 ];
+
+export interface DiatonicChordOption {
+  degreeIndex: number; // 0..6
+  roman: string;
+  functionLabel: string;
+  symbol: string;
+  qualityName: string;
+  midis: number[];
+}
+
+export function getDiatonicChordsForKey(
+  rootMidiBase: number,
+  mode: 'major' | 'minor',
+  preferFlat: boolean
+): DiatonicChordOption[] {
+  const majorTemplate = [
+    { offset: 0, roman: 'I', fn: 'Tonic', intervals: [0, 4, 7], suffix: '', q: 'Major' },
+    { offset: 2, roman: 'ii', fn: 'Predominant', intervals: [0, 3, 7], suffix: 'm', q: 'Minor' },
+    { offset: 4, roman: 'iii', fn: 'Tonic/Mediant', intervals: [0, 3, 7], suffix: 'm', q: 'Minor' },
+    { offset: 5, roman: 'IV', fn: 'Predominant', intervals: [0, 4, 7], suffix: '', q: 'Major' },
+    { offset: 7, roman: 'V', fn: 'Dominant', intervals: [0, 4, 7], suffix: '', q: 'Major' },
+    { offset: 9, roman: 'vi', fn: 'Relative Minor', intervals: [0, 3, 7], suffix: 'm', q: 'Minor' },
+    { offset: 11, roman: 'vii°', fn: 'Leading-Tone', intervals: [0, 3, 6], suffix: 'dim', q: 'Diminished' },
+  ];
+
+  const minorTemplate = [
+    { offset: 0, roman: 'i', fn: 'Tonic', intervals: [0, 3, 7], suffix: 'm', q: 'Minor' },
+    { offset: 2, roman: 'ii°', fn: 'Predominant', intervals: [0, 3, 6], suffix: 'dim', q: 'Diminished' },
+    { offset: 3, roman: 'III', fn: 'Relative Major', intervals: [0, 4, 7], suffix: '', q: 'Major' },
+    { offset: 5, roman: 'iv', fn: 'Predominant', intervals: [0, 3, 7], suffix: 'm', q: 'Minor' },
+    { offset: 7, roman: 'v', fn: 'Dominant', intervals: [0, 3, 7], suffix: 'm', q: 'Minor' },
+    { offset: 8, roman: 'VI', fn: 'Submediant', intervals: [0, 4, 7], suffix: '', q: 'Major' },
+    { offset: 10, roman: 'VII', fn: 'Subtonic', intervals: [0, 4, 7], suffix: '', q: 'Major' },
+  ];
+
+  const template = mode === 'major' ? majorTemplate : minorTemplate;
+  const baseOctaveMidi = 48 + (rootMidiBase % 12); // Anchor around C3–B3 so triads sit comfortably in C3–C5
+
+  return template.map((deg, idx) => {
+    const chordRoot = baseOctaveMidi + deg.offset;
+    const rootName = midiToPitchClass(chordRoot, preferFlat);
+    return {
+      degreeIndex: idx,
+      roman: deg.roman,
+      functionLabel: deg.fn,
+      symbol: `${rootName}${deg.suffix}`,
+      qualityName: deg.q,
+      midis: deg.intervals.map((iv) => chordRoot + iv),
+    };
+  });
+}
+
+export interface ProgressionPreset {
+  id: string;
+  name: string;
+  description: string;
+  mode: 'major' | 'minor';
+  degrees: number[]; // indices 0..6 into getDiatonicChordsForKey
+}
+
+export const PROGRESSION_PRESETS: ProgressionPreset[] = [
+  {
+    id: 'pop-anthem',
+    name: 'I – V – vi – IV (Pop Axis)',
+    description: 'The iconic four-chord loop heard across pop, rock, and ballads.',
+    mode: 'major',
+    degrees: [0, 4, 5, 3],
+  },
+  {
+    id: 'classic-cadence',
+    name: 'I – IV – V – I (Authentic Cadence)',
+    description: 'Home, departure, tension, and a strong return home.',
+    mode: 'major',
+    degrees: [0, 3, 4, 0],
+  },
+  {
+    id: 'jazz-turnaround',
+    name: 'ii – V – I – vi (Smooth Turnaround)',
+    description: 'Predominant warmth leading through dominant pull back to tonic.',
+    mode: 'major',
+    degrees: [1, 4, 0, 5],
+  },
+  {
+    id: 'fifties-doo-wop',
+    name: 'I – vi – IV – V (50s Loop)',
+    description: 'Bright tonic lifting into relative minor before building to V.',
+    mode: 'major',
+    degrees: [0, 5, 3, 4],
+  },
+  {
+    id: 'minor-cinematic',
+    name: 'i – VI – III – VII (Minor Anthem)',
+    description: 'Expressive natural minor motion widely used in film and indie music.',
+    mode: 'minor',
+    degrees: [0, 5, 2, 6],
+  },
+];
+
+export const THEORY_GLOSSARY: Record<string, TheoryGlossaryEntry> = {
+  'half step': {
+    term: 'Half Step (Semitone)',
+    shortDef: 'The smallest pitch distance on a standard piano — moving to the very next key up or down, including black keys.',
+    example: 'E to F, B to C, or C to C# are each 1 half step.',
+  },
+  'whole step': {
+    term: 'Whole Step (Whole Tone)',
+    shortDef: 'A distance of two half steps — skipping exactly one key in between.',
+    example: 'C to D skips C#, so C to D is 1 whole step.',
+  },
+  enharmonic: {
+    term: 'Enharmonic Equivalents',
+    shortDef: 'Two different note spellings that sound the exact same pitch on a piano.',
+    example: 'C# and Db press the very same black key.',
+  },
+  'ledger line': {
+    term: 'Ledger Line',
+    shortDef: 'A short extra horizontal line added above or below the 5-line staff for higher or lower notes.',
+    example: 'Middle C (C4) sits on a ledger line just below the treble staff.',
+  },
+  syncopation: {
+    term: 'Syncopation',
+    shortDef: 'Accenting notes on weak beats or off-beats ("and" counts) instead of predictable strong beats.',
+    example: 'Clapping on "1-and-2-AND" creates a syncopated groove.',
+  },
+  interval: {
+    term: 'Interval',
+    shortDef: 'The measured distance in pitch between any two notes, counted by letter names and semitones.',
+    example: 'C up to G spans 5 letter names (C-D-E-F-G) and 7 half steps — a Perfect 5th.',
+  },
+  tritone: {
+    term: 'Tritone',
+    shortDef: 'An interval spanning 6 half steps (3 whole steps), creating strong harmonic tension wanting to resolve.',
+    example: 'B to F inside a G7 chord forms a tritone that pulls toward C and E.',
+  },
+  triad: {
+    term: 'Triad',
+    shortDef: 'A foundational three-note chord built by stacking a Root, a 3rd, and a 5th.',
+    example: 'C – E – G is a C Major triad.',
+  },
+  inversion: {
+    term: 'Chord Inversion',
+    shortDef: 'Playing the same chord notes with a note other than the root as the lowest bass pitch.',
+    example: 'E – G – C is C Major in 1st inversion (with E on the bottom).',
+  },
+  diatonic: {
+    term: 'Diatonic',
+    shortDef: 'Notes or chords built strictly from the 7 pitches of the current key or scale.',
+    example: 'In C Major, Dm and G are diatonic, while F#m is not.',
+  },
+  cadence: {
+    term: 'Cadence',
+    shortDef: 'A chord sequence at the end of a phrase that signals rest, pause, or resolution — like musical punctuation.',
+    example: 'V -> I sounds finished (period); ending on V feels like a comma.',
+  },
+  'guide tones': {
+    term: 'Guide Tones',
+    shortDef: 'The 3rd and 7th of a chord — the two pitches that define major/minor color and drive voice leading.',
+    example: 'In G7 (G-B-D-F), B and F are the guide tones resolving smoothly to C and E.',
+  },
+};
 
 export function detectChordName(midis: number[]): string | null {
   if (midis.length < 3) return null;
