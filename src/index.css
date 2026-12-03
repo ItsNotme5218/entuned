@@ -1,21 +1,68 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
+  --bg-canvas: #F3F5F9;
+  --bg-rail: #EAEFF7;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F1F5FA;
+  --bg-subtle: #E6ECF5;
+  --bg-hover: #E2E8F2;
+  --border-hairline: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --text-muted: #5B6B82;
+  --accent-primary: #0E7490;
+  --accent-primary-hover: #0C627A;
+  --accent-primary-deep: #085970;
+  --accent-primary-ink: #FFFFFF;
+  --accent-primary-soft: rgba(14, 116, 144, 0.10);
+  --accent-secondary: #6D28D9;
+  --accent-secondary-soft: rgba(109, 40, 217, 0.10);
+  --semantic-success: #059669;
+  --semantic-success-soft: rgba(5, 150, 105, 0.10);
+  --semantic-danger: #E11D48;
+  --semantic-danger-soft: rgba(225, 29, 72, 0.10);
+  --semantic-warn: #B45309;
+  --semantic-warn-soft: rgba(217, 119, 6, 0.12);
+  --staff-line: rgba(15, 23, 42, 0.30);
+  --staff-ledger: rgba(15, 23, 42, 0.55);
+  --overlay-scrim: rgba(15, 23, 42, 0.50);
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.dark {
+  color-scheme: dark;
   --bg-canvas: #0A1120;
+  --bg-rail: #0D162B;
   --bg-surface: #111B33;
   --bg-elevated: #172544;
+  --bg-subtle: #0D162B;
   --bg-hover: #1D2E54;
-  --border-hairline: rgba(250, 246, 238, 0.1);
+  --border-hairline: rgba(250, 246, 238, 0.10);
   --border-strong: rgba(250, 246, 238, 0.18);
   --text-primary: #FAF6EE;
   --text-secondary: #C5D1E4;
   --text-muted: #8FA3C4;
   --accent-primary: #22D3EE;
+  --accent-primary-hover: #38E2FB;
   --accent-primary-deep: #0891B2;
+  --accent-primary-ink: #082F49;
+  --accent-primary-soft: rgba(34, 211, 238, 0.12);
   --accent-secondary: #A78BFA;
+  --accent-secondary-soft: rgba(167, 139, 250, 0.12);
   --semantic-success: #34D399;
+  --semantic-success-soft: rgba(52, 211, 153, 0.12);
   --semantic-danger: #FB7185;
+  --semantic-danger-soft: rgba(251, 113, 133, 0.12);
   --semantic-warn: #FBBF24;
+  --semantic-warn-soft: rgba(245, 158, 11, 0.12);
+  --staff-line: rgba(250, 246, 238, 0.34);
+  --staff-ledger: rgba(250, 246, 238, 0.58);
+  --overlay-scrim: rgba(5, 9, 20, 0.84);
+  --card-shadow: none;
 }
 
 @layer base {
@@ -24,6 +71,12 @@
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -47,8 +100,40 @@
   }
 }
 
+.theme-surface {
+  background-color: var(--bg-surface);
+  border-color: var(--border-hairline);
+  color: var(--text-primary);
+  box-shadow: var(--card-shadow);
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.theme-subtle {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-hairline);
+  color: var(--text-primary);
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.theme-elevated {
+  background-color: var(--bg-elevated);
+  border-color: var(--border-hairline);
+  color: var(--text-primary);
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.theme-cta {
+  background-color: var(--accent-primary);
+  border-bottom: 2px solid var(--accent-primary-deep);
+  color: var(--accent-primary-ink);
+}
+
+.theme-cta:hover:not(:disabled) {
+  background-color: var(--accent-primary-hover);
+}
+
 .tactile-btn {
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
 }
 
 .tactile-btn:active:not(:disabled) {

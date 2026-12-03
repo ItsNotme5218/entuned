@@ -17,7 +17,7 @@ export const MusicStaffSVG: React.FC<MusicStaffSVGProps> = ({
   notes,
   showNoteNames = false,
   onPlayNotes,
-  highlightColor = '#22D3EE',
+  highlightColor = 'var(--accent-primary)',
 }) => {
   const width = Math.max(360, 120 + notes.length * 64);
   const height = 160;
@@ -32,25 +32,25 @@ export const MusicStaffSVG: React.FC<MusicStaffSVGProps> = ({
     }
     const midis = notes.map((n) => n.midi);
     if (midis.length === 1) {
-      audioEngine.playNote(midis[0], 0.9, 0.34);
+      audioEngine.playNote(midis[0], 0.9, 0.72);
     } else if (midis.length > 1) {
-      audioEngine.playSequence(midis, 380, 0.6);
+      audioEngine.playSequence(midis, 380, 0.65);
     }
   };
 
   return (
-    <div className="rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-4">
+    <div className="theme-subtle rounded-xl border p-4">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-medium text-[#9DB0CE]">
+        <span className="text-xs font-medium text-[var(--text-muted)]">
           {clef === 'treble' ? 'Treble Clef (G Clef)' : 'Bass Clef (F Clef)'}
         </span>
         {notes.length > 0 && (
           <button
             type="button"
             onClick={handlePlay}
-            className="tactile-btn inline-flex items-center gap-1.5 rounded-lg border border-[#FAF6EE]/12 bg-[#172544] px-3 py-1.5 text-xs font-medium text-[#FAF6EE] hover:border-[#22D3EE]/50 hover:text-[#22D3EE] whitespace-nowrap shrink-0"
+            className="tactile-btn inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] whitespace-nowrap shrink-0"
           >
-            <Volume2 className="h-3.5 w-3.5 text-[#22D3EE]" aria-hidden="true" />
+            <Volume2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
             <span>Hear staff</span>
           </button>
         )}
@@ -73,7 +73,7 @@ export const MusicStaffSVG: React.FC<MusicStaffSVGProps> = ({
                 y1={y}
                 x2={width - 20}
                 y2={y}
-                stroke="rgba(250, 246, 238, 0.34)"
+                stroke="var(--staff-line)"
                 strokeWidth="1.4"
               />
             );
@@ -82,30 +82,28 @@ export const MusicStaffSVG: React.FC<MusicStaffSVGProps> = ({
           {/* Clef Glyph */}
           {clef === 'treble' ? (
             <g transform="translate(28, 30)">
-              {/* Clean stylized vector Treble Clef */}
               <path
                 d="M20 74 C10 74 5 67 6 59 C7 51 15 47 21 51 C26 54 27 62 21 66 C16 69 12 65 13 60 M19 88 C26 88 29 82 28 73 L20 12 C19 4 24 -1 27 4 C30 11 23 26 14 38 C7 47 4 56 6 65 C8 74 16 78 24 75 C31 72 34 64 31 56 C28 48 18 46 13 52"
                 fill="none"
-                stroke="#FAF6EE"
+                stroke="var(--text-primary)"
                 strokeWidth="2.4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <circle cx="19" cy="88" r="2.6" fill="#FAF6EE" />
+              <circle cx="19" cy="88" r="2.6" fill="var(--text-primary)" />
             </g>
           ) : (
             <g transform="translate(30, 48)">
-              {/* Clean vector Bass Clef wrapping line 4 (F3) */}
-              <circle cx="8" cy="18" r="3.8" fill="#FAF6EE" />
+              <circle cx="8" cy="18" r="3.8" fill="var(--text-primary)" />
               <path
                 d="M8 18 C8 6 24 4 27 16 C30 28 19 40 7 48"
                 fill="none"
-                stroke="#FAF6EE"
+                stroke="var(--text-primary)"
                 strokeWidth="2.8"
                 strokeLinecap="round"
               />
-              <circle cx="34" cy="11" r="2.2" fill="#22D3EE" />
-              <circle cx="34" cy="24" r="2.2" fill="#22D3EE" />
+              <circle cx="34" cy="11" r="2.2" fill="var(--accent-primary)" />
+              <circle cx="34" cy="24" r="2.2" fill="var(--accent-primary)" />
             </g>
           )}
 
@@ -120,7 +118,6 @@ export const MusicStaffSVG: React.FC<MusicStaffSVGProps> = ({
             const hasFlag = duration === 'eighth';
             const stemUp = pos.stepFromBottomLine < 4;
 
-            // Compute required ledger lines
             const ledgerSteps: number[] = [];
             if (pos.stepFromBottomLine <= -2) {
               for (let s = -2; s >= pos.stepFromBottomLine; s -= 2) {
@@ -136,7 +133,7 @@ export const MusicStaffSVG: React.FC<MusicStaffSVGProps> = ({
               <g
                 key={`${spec.midi}-${idx}`}
                 className="cursor-pointer"
-                onClick={() => audioEngine.playNote(spec.midi, 0.85, 0.34)}
+                onClick={() => audioEngine.playNote(spec.midi, 0.85, 0.72)}
               >
                 {/* Ledger lines */}
                 {ledgerSteps.map((ls) => {
@@ -148,7 +145,7 @@ export const MusicStaffSVG: React.FC<MusicStaffSVGProps> = ({
                       y1={ly}
                       x2={x + 14}
                       y2={ly}
-                      stroke="rgba(250, 246, 238, 0.55)"
+                      stroke="var(--staff-ledger)"
                       strokeWidth="1.6"
                     />
                   );
@@ -159,7 +156,7 @@ export const MusicStaffSVG: React.FC<MusicStaffSVGProps> = ({
                   <text
                     x={x - 19}
                     y={y + 5}
-                    fill="#A78BFA"
+                    fill="var(--accent-secondary)"
                     fontSize="16"
                     fontWeight="700"
                     fontFamily="Plus Jakarta Sans, sans-serif"
@@ -175,7 +172,7 @@ export const MusicStaffSVG: React.FC<MusicStaffSVGProps> = ({
                   rx="8.2"
                   ry="5.8"
                   transform={`rotate(-18 ${x} ${y})`}
-                  fill={isOpen ? '#0D162B' : highlightColor}
+                  fill={isOpen ? 'var(--bg-subtle)' : highlightColor}
                   stroke={highlightColor}
                   strokeWidth="2.2"
                 />
@@ -214,7 +211,7 @@ export const MusicStaffSVG: React.FC<MusicStaffSVGProps> = ({
                     x={x}
                     y={height - 10}
                     textAnchor="middle"
-                    fill="#C5D1E4"
+                    fill="var(--text-secondary)"
                     fontSize="11"
                     fontFamily="JetBrains Mono, monospace"
                   >

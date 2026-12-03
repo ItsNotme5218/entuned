@@ -11,8 +11,8 @@ interface AnimatedProgressBarProps {
 
 export const AnimatedProgressBar: React.FC<AnimatedProgressBarProps> = ({
   percent,
-  colorClass = 'bg-[#22D3EE]',
-  trackClass = 'bg-[#0A1120] border border-[#FAF6EE]/8',
+  colorClass = 'bg-[var(--accent-primary)]',
+  trackClass = 'bg-[var(--bg-subtle)] border border-[var(--border-hairline)]',
   heightClass = 'h-2.5',
   shimmer = true,
 }) => {

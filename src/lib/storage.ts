@@ -9,6 +9,7 @@ import {
   LessonNode,
   SessionMode,
   SrsItem,
+  ThemePreference,
   WeeklyChallengeDefinition,
   WeeklyChallengeProgress,
 } from '../types/theory';
@@ -84,6 +85,7 @@ export function getLast7DateKeys(): { dateKey: string; label: string }[] {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'dark',
   pianoAudioEnabled: true,
   sfxEnabled: true,
   reducedMotion: false,
@@ -219,6 +221,24 @@ export function saveSettings(settings: AppSettings) {
   } catch {
     // Ignore
   }
+}
+
+export function resolveEffectiveTheme(pref: ThemePreference): 'light' | 'dark' {
+  if (pref === 'light' || pref === 'dark') return pref;
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'dark';
+}
+
+export function applyDocumentTheme(pref: ThemePreference): 'light' | 'dark' {
+  const effective = resolveEffectiveTheme(pref);
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    root.classList.toggle('dark', effective === 'dark');
+    root.setAttribute('data-theme', effective);
+  }
+  return effective;
 }
 
 export function computeLevelFromXp(xp: number): { level: number; currentLevelXp: number; nextLevelXp: number } {

@@ -22,16 +22,37 @@ export const CircleOfFifthsSVG: React.FC<CircleOfFifthsSVGProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-4 flex flex-col sm:flex-row items-center gap-6">
+    <div className="theme-subtle rounded-xl border p-4 flex flex-col sm:flex-row items-center gap-6">
       <svg
         viewBox="0 0 280 280"
         className="h-56 w-56 shrink-0"
         role="img"
         aria-label="Interactive Circle of Fifths"
       >
-        <circle cx="140" cy="140" r="126" fill="#0A1120" stroke="rgba(250,246,238,0.12)" strokeWidth="1.5" />
-        <circle cx="140" cy="140" r="78" fill="#111B33" stroke="rgba(250,246,238,0.1)" strokeWidth="1" />
-        <circle cx="140" cy="140" r="40" fill="#0A1120" stroke="rgba(250,246,238,0.1)" strokeWidth="1" />
+        <circle
+          cx="140"
+          cy="140"
+          r="126"
+          fill="var(--bg-canvas)"
+          stroke="var(--border-hairline)"
+          strokeWidth="1.5"
+        />
+        <circle
+          cx="140"
+          cy="140"
+          r="78"
+          fill="var(--bg-surface)"
+          stroke="var(--border-hairline)"
+          strokeWidth="1"
+        />
+        <circle
+          cx="140"
+          cy="140"
+          r="40"
+          fill="var(--bg-canvas)"
+          stroke="var(--border-hairline)"
+          strokeWidth="1"
+        />
 
         {CIRCLE_OF_FIFTHS.map((item, idx) => {
           const angleDeg = idx * 30 - 90;
@@ -61,15 +82,15 @@ export const CircleOfFifthsSVG: React.FC<CircleOfFifthsSVGProps> = ({
                 cx={majorX}
                 cy={majorY}
                 r={isSelected ? 19 : 16}
-                fill={isSelected ? '#22D3EE' : '#172544'}
-                stroke={isSelected ? '#FAF6EE' : 'rgba(250,246,238,0.16)'}
+                fill={isSelected ? 'var(--accent-primary)' : 'var(--bg-elevated)'}
+                stroke={isSelected ? 'var(--text-primary)' : 'var(--border-strong)'}
                 strokeWidth="1.2"
               />
               <text
                 x={majorX}
                 y={majorY + 4}
                 textAnchor="middle"
-                fill={isSelected ? '#082F49' : '#FAF6EE'}
+                fill={isSelected ? 'var(--accent-primary-ink)' : 'var(--text-primary)'}
                 fontSize={item.major.length > 3 ? '8.5' : '11'}
                 fontWeight="700"
                 fontFamily="Plus Jakarta Sans, sans-serif"
@@ -80,7 +101,7 @@ export const CircleOfFifthsSVG: React.FC<CircleOfFifthsSVGProps> = ({
                 x={minorX}
                 y={minorY + 3.5}
                 textAnchor="middle"
-                fill={isSelected ? '#A78BFA' : '#8FA3C4'}
+                fill={isSelected ? 'var(--accent-secondary)' : 'var(--text-muted)'}
                 fontSize={item.minor.length > 4 ? '7.5' : '9.5'}
                 fontWeight="600"
                 fontFamily="DM Sans, sans-serif"
@@ -95,7 +116,7 @@ export const CircleOfFifthsSVG: React.FC<CircleOfFifthsSVGProps> = ({
           x="140"
           y="137"
           textAnchor="middle"
-          fill="#FAF6EE"
+          fill="var(--text-primary)"
           fontSize="13"
           fontWeight="700"
           fontFamily="Plus Jakarta Sans, sans-serif"
@@ -106,7 +127,7 @@ export const CircleOfFifthsSVG: React.FC<CircleOfFifthsSVGProps> = ({
           x="140"
           y="153"
           textAnchor="middle"
-          fill="#8FA3C4"
+          fill="var(--text-muted)"
           fontSize="9.5"
           fontFamily="DM Sans, sans-serif"
         >
@@ -115,13 +136,13 @@ export const CircleOfFifthsSVG: React.FC<CircleOfFifthsSVGProps> = ({
       </svg>
 
       <div className="space-y-2 text-center sm:text-left">
-        <p className="text-xs font-medium text-[#8FA3C4]">Selected Key Signature</p>
-        <h4 className="font-display text-xl font-bold text-[#FAF6EE]">
+        <p className="text-xs font-medium text-[var(--text-muted)]">Selected Key Signature</p>
+        <h4 className="font-display text-xl font-bold text-[var(--text-primary)]">
           {selectedKey.major} Major · {selectedKey.minor}
         </h4>
-        <p className="text-sm text-[#C5D1E4]">{selectedKey.accidentals}</p>
-        <p className="text-xs text-[#8FA3C4]">
-          Tap any key around the ring to hear its tonic triad and inspect its relative minor.
+        <p className="text-sm text-[var(--text-secondary)]">{selectedKey.accidentals}</p>
+        <p className="text-xs text-[var(--text-muted)]">
+          Tap any key around the ring to hear its grand piano tonic triad and inspect its relative minor.
         </p>
       </div>
     </div>

@@ -53,6 +53,7 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
   const blackKeys = useMemo(() => keys.filter((k) => k.isBlack), [keys]);
   const [pressedMidis, setPressedMidis] = useState<number[]>([]);
   const [enginePlayingMidis, setEnginePlayingMidis] = useState<number[]>([]);
+  const heldMidisRef = useRef<Set<number>>(new Set());
   const lastPointerTriggeredRef = useRef<number>(0);
 
   useEffect(() => {
@@ -60,11 +61,48 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
     return audioEngine.subscribePlayingMidis(setEnginePlayingMidis);
   }, [playingMidis]);
 
+  // Release any still-held keys on unmount or when keyboard becomes disabled
+  useEffect(() => {
+    return () => {
+      heldMidisRef.current.forEach((midi) => {
+        audioEngine.releaseNote(midi);
+      });
+      heldMidisRef.current.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!disabled) return;
+    heldMidisRef.current.forEach((midi) => {
+      audioEngine.releaseNote(midi);
+    });
+    heldMidisRef.current.clear();
+    setPressedMidis([]);
+  }, [disabled]);
+
   const activePlaying = playingMidis ?? enginePlayingMidis;
 
-  const triggerKey = (key: PianoKeyInfo) => {
+  const pressKeyDown = (key: PianoKeyInfo) => {
     if (disabled) return;
-    audioEngine.playNote(key.midi, 0.85, 0.34);
+    if (!heldMidisRef.current.has(key.midi)) {
+      heldMidisRef.current.add(key.midi);
+      audioEngine.startNote(key.midi, 0.72);
+    }
+    setPressedMidis((prev) => (prev.includes(key.midi) ? prev : [...prev, key.midi]));
+    onKeyPress?.(key);
+  };
+
+  const releaseKeyUp = (midi: number) => {
+    if (!heldMidisRef.current.has(midi)) return;
+    heldMidisRef.current.delete(midi);
+    audioEngine.releaseNote(midi);
+    setPressedMidis((prev) => prev.filter((m) => m !== midi));
+  };
+
+  // Fallback for accessible click/Enter activation (non-pointer)
+  const triggerTap = (key: PianoKeyInfo) => {
+    if (disabled) return;
+    audioEngine.playNote(key.midi, 0.85, 0.72);
     setPressedMidis((prev) => (prev.includes(key.midi) ? prev : [...prev, key.midi]));
     window.setTimeout(() => {
       setPressedMidis((prev) => prev.filter((m) => m !== key.midi));
@@ -89,12 +127,23 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
       const shiftedMidi = baseMidi + octaveOffset * 12;
       const matchedKey = keys.find((k) => k.midi === shiftedMidi);
       if (matchedKey) {
-        triggerKey(matchedKey);
+        pressKeyDown(matchedKey);
       }
     };
 
+    const handleKeyUp = (e: KeyboardEvent) => {
+      const baseMidi = KEYBOARD_SHORTCUT_TO_MIDI[e.key.toLowerCase()];
+      if (baseMidi === undefined) return;
+      const shiftedMidi = baseMidi + octaveOffset * 12;
+      releaseKeyUp(shiftedMidi);
+    };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enableKeyboardInput, disabled, keys, octaveOffset, onKeyPress]);
 
@@ -106,8 +155,11 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
     <div className="space-y-2">
       {allowOctaveShift && (
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-mono-num text-[#8FA3C4]">
-            Range: <strong className="text-[#FAF6EE]">{midiToNoteName(effectiveStart)} – {midiToNoteName(effectiveEnd)}</strong>
+          <span className="font-mono-num text-[var(--text-muted)]">
+            Range:{' '}
+            <strong className="text-[var(--text-primary)]">
+              {midiToNoteName(effectiveStart)} – {midiToNoteName(effectiveEnd)}
+            </strong>
           </span>
           <div className="inline-flex items-center gap-1.5">
             <button
@@ -115,7 +167,7 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
               disabled={octaveOffset <= -1}
               onClick={() => setOctaveOffset((o) => Math.max(-1, o - 1))}
               aria-label="Shift piano down one octave"
-              className="tactile-btn inline-flex items-center gap-1 rounded-lg border border-[#FAF6EE]/12 bg-[#0D162B] px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-[#C5D1E4] hover:text-[#FAF6EE] disabled:opacity-40"
+              className="tactile-btn inline-flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Octave -</span>
@@ -124,7 +176,7 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
               <button
                 type="button"
                 onClick={() => setOctaveOffset(0)}
-                className="tactile-btn rounded-lg border border-[#FAF6EE]/12 bg-[#0D162B] px-2.5 py-1.5 min-h-[36px] text-xs font-mono-num text-[#22D3EE]"
+                className="tactile-btn rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 min-h-[36px] text-xs font-mono-num text-[var(--accent-primary)]"
               >
                 Reset
               </button>
@@ -134,7 +186,7 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
               disabled={octaveOffset >= 1}
               onClick={() => setOctaveOffset((o) => Math.min(1, o + 1))}
               aria-label="Shift piano up one octave"
-              className="tactile-btn inline-flex items-center gap-1 rounded-lg border border-[#FAF6EE]/12 bg-[#0D162B] px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-[#C5D1E4] hover:text-[#FAF6EE] disabled:opacity-40"
+              className="tactile-btn inline-flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
             >
               <span>Octave +</span>
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -145,9 +197,9 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
 
       <div className="w-full overflow-x-auto pb-1 touch-pan-x">
         <div
-          className="relative mx-auto min-w-[540px] max-w-4xl select-none rounded-xl border border-[#FAF6EE]/12 bg-[#070D19] p-2.5 shadow-inner"
+          className="relative mx-auto min-w-[540px] max-w-4xl select-none rounded-xl border border-[var(--border-strong)] bg-[#0F172A] p-2.5 shadow-inner"
           role="group"
-          aria-label={`Interactive piano keyboard from ${midiToNoteName(effectiveStart)} to ${midiToNoteName(effectiveEnd)}`}
+          aria-label={`Interactive grand piano keyboard from ${midiToNoteName(effectiveStart)} to ${midiToNoteName(effectiveEnd)}`}
         >
           <div className={`relative flex w-full ${whiteHeightClass}`}>
             {whiteKeys.map((key) => {
@@ -160,7 +212,7 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
               const isMiddleC = key.midi === 60;
 
               let surfaceClasses =
-                'bg-[#FAF6EE] hover:bg-[#EFE9DC] text-[#0A1120] border-[#CBD5E1]';
+                'bg-[#FCFBF8] hover:bg-[#F1ECE1] text-[#0F172A] border-[#CBD5E1]';
               if (isCorrect) {
                 surfaceClasses =
                   'bg-[#34D399] text-[#052E16] border-[#10B981]';
@@ -186,12 +238,15 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
                   onPointerDown={() => {
                     if (disabled) return;
                     lastPointerTriggeredRef.current = Date.now();
-                    triggerKey(key);
+                    pressKeyDown(key);
                   }}
+                  onPointerUp={() => releaseKeyUp(key.midi)}
+                  onPointerCancel={() => releaseKeyUp(key.midi)}
+                  onPointerLeave={() => releaseKeyUp(key.midi)}
                   onClick={() => {
                     // Keyboard activation (Enter/Space) fires onClick without onPointerDown
                     if (Date.now() - lastPointerTriggeredRef.current > 350) {
-                      triggerKey(key);
+                      triggerTap(key);
                     }
                   }}
                   aria-label={`Piano key ${key.noteName}${isMiddleC ? ' (Middle C)' : ''}`}
@@ -213,7 +268,7 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
                     </span>
                   )}
                   {showShortcuts && key.keyboardShortcut && octaveOffset === 0 && (
-                    <span className="mt-1 font-mono-num text-[9px] opacity-55">
+                    <span className="mt-1 font-mono-num text-[9px] opacity-60">
                       {key.keyboardShortcut}
                     </span>
                   )}
@@ -234,7 +289,7 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
               const isHighlighted = highlightedMidis.includes(key.midi);
 
               let surfaceClasses =
-                'bg-[#111B33] hover:bg-[#1B2B4F] text-[#FAF6EE] border-[#050912]';
+                'bg-[#111B33] hover:bg-[#1E293B] text-[#FAF6EE] border-[#050912]';
               if (isCorrect) {
                 surfaceClasses =
                   'bg-[#10B981] text-[#052E16] border-[#059669]';
@@ -261,12 +316,18 @@ export const InteractivePiano: React.FC<InteractivePianoProps> = ({
                     e.stopPropagation();
                     if (disabled) return;
                     lastPointerTriggeredRef.current = Date.now();
-                    triggerKey(key);
+                    pressKeyDown(key);
                   }}
+                  onPointerUp={(e) => {
+                    e.stopPropagation();
+                    releaseKeyUp(key.midi);
+                  }}
+                  onPointerCancel={() => releaseKeyUp(key.midi)}
+                  onPointerLeave={() => releaseKeyUp(key.midi)}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (Date.now() - lastPointerTriggeredRef.current > 350) {
-                      triggerKey(key);
+                      triggerTap(key);
                     }
                   }}
                   style={{

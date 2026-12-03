@@ -21,7 +21,7 @@ export const StreakFlame: React.FC<StreakFlameProps> = ({
   if (!lit) {
     return (
       <span
-        className={`relative inline-flex ${boxSize} items-center justify-center rounded-lg text-[#64748B]`}
+        className={`relative inline-flex ${boxSize} items-center justify-center rounded-lg text-[var(--text-muted)]`}
         aria-hidden="true"
       >
         <Flame className={iconSize} />

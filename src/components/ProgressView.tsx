@@ -1,10 +1,12 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { Award, CheckCircle2, Flame, Lock, Target, Trophy } from 'lucide-react';
 import { BADGES, UNITS } from '../data/curriculum';
 import { AppSettings, LearnerProgress } from '../types/theory';
 import {
   WEEKLY_CHALLENGES,
   computeLevelFromXp,
+  getLast7DateKeys,
   getTodayKey,
   getWeekKey,
 } from '../lib/storage';
@@ -19,7 +21,14 @@ interface ProgressViewProps {
 export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }) => {
   const { level, currentLevelXp, nextLevelXp } = computeLevelFromXp(progress.xp);
   const levelPct = Math.min(100, Math.round((currentLevelXp / nextLevelXp) * 100));
-  const todayXp = progress.weeklyXp[getTodayKey()] ?? 0;
+  const todayKey = getTodayKey();
+  const todayXp = progress.weeklyXp[todayKey] ?? 0;
+
+  const weekDays = getLast7DateKeys();
+  const maxWeekXp = Math.max(
+    settings.dailyGoalXp,
+    ...weekDays.map((d) => progress.weeklyXp[d.dateKey] ?? 0)
+  );
 
   const overallAccuracyPct =
     progress.totalAnswered > 0
@@ -42,116 +51,190 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
   return (
     <div className="space-y-7">
       <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#FAF6EE]">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
           Progress & Achievements
         </h1>
-        <p className="mt-1 text-sm text-[#8FA3C4]">
-          Track your theory mastery, personal best accuracy records, weekly challenges, and unlocked trophies.
+        <p className="mt-1 text-sm text-[var(--text-muted)]">
+          Track your theory mastery, 7-day activity, personal best accuracy records, and unlocked trophies.
         </p>
       </div>
 
       {/* Top Metrics */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-[#FAF6EE]/10 bg-[#111B33] p-5 space-y-3">
+        <div className="theme-surface rounded-2xl border p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-[#8FA3C4]">Current Level</span>
-            <Award className="h-4 w-4 text-[#A78BFA]" aria-hidden="true" />
+            <span className="text-xs text-[var(--text-muted)]">Current Level</span>
+            <Award className="h-4 w-4 text-[var(--accent-secondary)]" aria-hidden="true" />
           </div>
-          <p className="font-mono-num text-2xl font-bold text-[#FAF6EE]">Level {level}</p>
+          <p className="font-mono-num text-2xl font-bold text-[var(--text-primary)]">
+            Level {level}
+          </p>
           <div>
-            <div className="flex justify-between text-[11px] font-mono-num text-[#8FA3C4] mb-1">
+            <div className="flex justify-between text-[11px] font-mono-num text-[var(--text-muted)] mb-1">
               <span>{currentLevelXp} XP</span>
               <span>{nextLevelXp} XP</span>
             </div>
             <AnimatedProgressBar
               percent={levelPct}
-              colorClass="bg-[#A78BFA]"
-              trackClass="bg-[#0A1120]"
+              colorClass="bg-[var(--accent-secondary)]"
+              trackClass="bg-[var(--bg-subtle)] border border-[var(--border-hairline)]"
               heightClass="h-2"
             />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#FAF6EE]/10 bg-[#111B33] p-5 space-y-2">
+        <div className="theme-surface rounded-2xl border p-5 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-[#8FA3C4]">Active Streak</span>
+            <span className="text-xs text-[var(--text-muted)]">Active Streak</span>
             <StreakFlame lit={todayXp > 0 && progress.streakDays > 0} size="sm" />
           </div>
           <p
             className={`font-mono-num text-2xl font-bold ${
-              todayXp > 0 && progress.streakDays > 0 ? 'text-[#FBBF24]' : 'text-[#FAF6EE]'
+              todayXp > 0 && progress.streakDays > 0
+                ? 'text-[var(--semantic-warn)]'
+                : 'text-[var(--text-primary)]'
             }`}
           >
             {progress.streakDays} {progress.streakDays === 1 ? 'day' : 'days'}
           </p>
-          <p className="text-xs text-[#8FA3C4]">
-            Total XP earned: <span className="font-mono-num text-[#22D3EE]">{progress.xp}</span>
+          <p className="text-xs text-[var(--text-muted)]">
+            Total XP earned:{' '}
+            <span className="font-mono-num font-semibold text-[var(--accent-primary)]">
+              {progress.xp}
+            </span>
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[#FAF6EE]/10 bg-[#111B33] p-5 space-y-2">
+        <div className="theme-surface rounded-2xl border p-5 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-[#8FA3C4]">Today's Goal</span>
-            <Target className="h-4 w-4 text-[#22D3EE]" aria-hidden="true" />
+            <span className="text-xs text-[var(--text-muted)]">Today's Goal</span>
+            <Target className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
           </div>
-          <p className="font-mono-num text-2xl font-bold text-[#FAF6EE]">
+          <p className="font-mono-num text-2xl font-bold text-[var(--text-primary)]">
             {todayXp} / {settings.dailyGoalXp} XP
           </p>
-          <p className="text-xs text-[#8FA3C4]">
-            {todayXp >= settings.dailyGoalXp ? 'Daily target met.' : 'Keep going to hit your daily target.'}
+          <p className="text-xs text-[var(--text-muted)]">
+            {todayXp >= settings.dailyGoalXp
+              ? 'Daily target met.'
+              : 'Keep going to hit your daily target.'}
           </p>
         </div>
       </div>
 
+      {/* 7-Day Activity Chart (relocated from Home for cleaner dashboard) */}
+      <div className="theme-surface rounded-2xl border p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+              7-Day Activity
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Daily XP earned over the past week against your {settings.dailyGoalXp} XP goal.
+            </p>
+          </div>
+          <span className="font-mono-num text-xs text-[var(--accent-primary)]">
+            {weekDays.reduce((s, d) => s + (progress.weeklyXp[d.dateKey] ?? 0), 0)} XP this week
+          </span>
+        </div>
+
+        <div className="grid grid-cols-7 gap-3 items-end h-28 pt-2">
+          {weekDays.map((day, idx) => {
+            const dayXp = progress.weeklyXp[day.dateKey] ?? 0;
+            const heightPct = dayXp > 0 ? Math.max(14, Math.round((dayXp / maxWeekXp) * 100)) : 8;
+            const isToday = day.dateKey === todayKey;
+            return (
+              <div key={day.dateKey} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                <span className="font-mono-num text-[10px] text-[var(--text-muted)]">
+                  {dayXp > 0 ? dayXp : ''}
+                </span>
+                <div className="w-full flex items-end justify-center h-16">
+                  <motion.div
+                    initial={{ scaleY: 0 }}
+                    animate={{ scaleY: 1 }}
+                    transition={{
+                      duration: 0.35,
+                      delay: idx * 0.03,
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
+                    className={`w-full max-w-[28px] rounded-t-md origin-bottom ${
+                      dayXp > 0
+                        ? isToday
+                          ? 'bg-[var(--accent-primary)]'
+                          : 'bg-[var(--accent-primary)]/55'
+                        : 'bg-[var(--bg-subtle)] border border-[var(--border-hairline)]'
+                    }`}
+                    style={{ height: `${heightPct}%` }}
+                    title={`${day.label}: ${dayXp} XP`}
+                  />
+                </div>
+                <span
+                  className={`font-mono-num text-[11px] ${
+                    isToday
+                      ? 'text-[var(--text-primary)] font-semibold'
+                      : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  {day.label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Detailed Learner Statistics */}
-      <div className="rounded-2xl border border-[#FAF6EE]/10 bg-[#111B33] p-6 space-y-4">
-        <h2 className="font-display text-lg font-bold text-[#FAF6EE]">Learner Statistics</h2>
+      <div className="theme-surface rounded-2xl border p-6 space-y-4">
+        <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+          Learner Statistics
+        </h2>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-xl border border-[#FAF6EE]/8 bg-[#0D162B] p-4">
-            <p className="text-xs text-[#8FA3C4]">Overall Accuracy</p>
-            <p className="mt-1 font-mono-num text-xl font-bold text-[#34D399]">
+          <div className="theme-subtle rounded-xl border p-4">
+            <p className="text-xs text-[var(--text-muted)]">Overall Accuracy</p>
+            <p className="mt-1 font-mono-num text-xl font-bold text-[var(--semantic-success)]">
               {overallAccuracyPct !== null ? `${overallAccuracyPct}%` : '—'}
             </p>
-            <p className="mt-0.5 text-[11px] font-mono-num text-[#8FA3C4]">
+            <p className="mt-0.5 text-[11px] font-mono-num text-[var(--text-muted)]">
               {progress.totalCorrectAnswers}/{progress.totalAnswered} answered
             </p>
           </div>
-          <div className="rounded-xl border border-[#FAF6EE]/8 bg-[#0D162B] p-4">
-            <p className="text-xs text-[#8FA3C4]">Perfect Lessons</p>
-            <p className="mt-1 font-mono-num text-xl font-bold text-[#22D3EE]">
+          <div className="theme-subtle rounded-xl border p-4">
+            <p className="text-xs text-[var(--text-muted)]">Perfect Lessons</p>
+            <p className="mt-1 font-mono-num text-xl font-bold text-[var(--accent-primary)]">
               {progress.perfectNodeIds?.length ?? 0}
             </p>
-            <p className="mt-0.5 text-[11px] text-[#8FA3C4]">100% accuracy runs</p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">100% accuracy runs</p>
           </div>
-          <div className="rounded-xl border border-[#FAF6EE]/8 bg-[#0D162B] p-4">
-            <p className="text-xs text-[#8FA3C4]">Daily Mixes & SRS</p>
-            <p className="mt-1 font-mono-num text-xl font-bold text-[#A78BFA]">
+          <div className="theme-subtle rounded-xl border p-4">
+            <p className="text-xs text-[var(--text-muted)]">Daily Mixes & SRS</p>
+            <p className="mt-1 font-mono-num text-xl font-bold text-[var(--accent-secondary)]">
               {(progress.dailyMixesCompleted ?? 0) + (progress.srsReviewsCompleted ?? 0)}
             </p>
-            <p className="mt-0.5 text-[11px] text-[#8FA3C4]">
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
               {progress.dailyMixesCompleted ?? 0} mixes · {progress.srsReviewsCompleted ?? 0} reviews
             </p>
           </div>
-          <div className="rounded-xl border border-[#FAF6EE]/8 bg-[#0D162B] p-4">
-            <p className="text-xs text-[#8FA3C4]">Listening Quizzes</p>
-            <p className="mt-1 font-mono-num text-xl font-bold text-[#FBBF24]">
+          <div className="theme-subtle rounded-xl border p-4">
+            <p className="text-xs text-[var(--text-muted)]">Listening Quizzes</p>
+            <p className="mt-1 font-mono-num text-xl font-bold text-[var(--semantic-warn)]">
               {progress.listeningQuizzesCompleted ?? 0}
             </p>
-            <p className="mt-0.5 text-[11px] text-[#8FA3C4]">Ear-training rounds</p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">Ear-training rounds</p>
           </div>
         </div>
       </div>
 
       {/* Weekly Challenges */}
-      <div className="rounded-2xl border border-[#FAF6EE]/10 bg-[#111B33] p-6 space-y-4">
+      <div className="theme-surface rounded-2xl border p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-display text-lg font-bold text-[#FAF6EE]">Weekly Challenges</h2>
-            <p className="text-xs text-[#8FA3C4]">
+            <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+              Weekly Challenges
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
               Complete goals before Sunday night to automatically earn bonus XP.
             </p>
           </div>
-          <span className="font-mono-num text-xs text-[#22D3EE]">
+          <span className="font-mono-num text-xs font-semibold text-[var(--accent-primary)]">
             {weeklyChallenge.claimedChallengeIds.length} / {WEEKLY_CHALLENGES.length} complete
           </span>
         </div>
@@ -167,25 +250,27 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
                 key={ch.id}
                 className={`rounded-xl border p-4 space-y-2.5 ${
                   claimed
-                    ? 'border-[#34D399]/35 bg-[#0F222D]'
-                    : 'border-[#FAF6EE]/8 bg-[#0D162B]'
+                    ? 'border-[var(--semantic-success)]/40 bg-[var(--semantic-success-soft)]'
+                    : 'theme-subtle'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-display text-sm font-semibold text-[#FAF6EE] flex items-center gap-1.5">
+                    <p className="font-display text-sm font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
                       <span>{ch.title}</span>
-                      {claimed && <CheckCircle2 className="h-3.5 w-3.5 text-[#34D399]" aria-hidden="true" />}
+                      {claimed && (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[var(--semantic-success)]" aria-hidden="true" />
+                      )}
                     </p>
-                    <p className="text-xs text-[#8FA3C4] mt-0.5">{ch.description}</p>
+                    <p className="text-xs text-[var(--text-muted)] mt-0.5">{ch.description}</p>
                   </div>
-                  <span className="font-mono-num text-xs font-bold text-[#22D3EE] shrink-0">
+                  <span className="font-mono-num text-xs font-bold text-[var(--accent-primary)] shrink-0">
                     {claimed ? 'Claimed' : `+${ch.xpReward} XP`}
                   </span>
                 </div>
 
                 <div>
-                  <div className="flex justify-between text-[11px] font-mono-num text-[#8FA3C4] mb-1">
+                  <div className="flex justify-between text-[11px] font-mono-num text-[var(--text-muted)] mb-1">
                     <span>Progress</span>
                     <span>
                       {currentVal} / {ch.target}
@@ -193,8 +278,8 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
                   </div>
                   <AnimatedProgressBar
                     percent={pct}
-                    colorClass={claimed ? 'bg-[#34D399]' : 'bg-[#22D3EE]'}
-                    trackClass="bg-[#111B33]"
+                    colorClass={claimed ? 'bg-[var(--semantic-success)]' : 'bg-[var(--accent-primary)]'}
+                    trackClass="bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
                     heightClass="h-1.5"
                   />
                 </div>
@@ -205,8 +290,10 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
       </div>
 
       {/* Unit Completion & Personal Best Accuracy */}
-      <div className="rounded-2xl border border-[#FAF6EE]/10 bg-[#111B33] p-6 space-y-4">
-        <h2 className="font-display text-lg font-bold text-[#FAF6EE]">Unit Mastery & Personal Bests</h2>
+      <div className="theme-surface rounded-2xl border p-6 space-y-4">
+        <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+          Unit Mastery & Personal Bests
+        </h2>
         <div className="grid gap-3 sm:grid-cols-2">
           {UNITS.map((unit) => {
             const done = unit.nodes.filter((n) => progress.completedNodeIds.includes(n.id)).length;
@@ -220,27 +307,24 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
                 : null;
 
             return (
-              <div
-                key={unit.id}
-                className="rounded-xl border border-[#FAF6EE]/8 bg-[#0D162B] p-4 space-y-2"
-              >
+              <div key={unit.id} className="theme-subtle rounded-xl border p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-sm font-semibold text-[#FAF6EE]">
+                  <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
                     {String(unit.number).padStart(2, '0')}. {unit.title}
                   </span>
                   <div className="flex items-center gap-2 font-mono-num text-xs">
                     {avgBest !== null && (
-                      <span className="text-[#22D3EE]">{avgBest}% avg best</span>
+                      <span className="text-[var(--accent-primary)]">{avgBest}% avg best</span>
                     )}
-                    <span className="text-[#8FA3C4]">
+                    <span className="text-[var(--text-muted)]">
                       {done}/{unit.nodes.length}
                     </span>
                   </div>
                 </div>
                 <AnimatedProgressBar
                   percent={pct}
-                  colorClass={pct === 100 ? 'bg-[#34D399]' : 'bg-[#22D3EE]'}
-                  trackClass="bg-[#111B33]"
+                  colorClass={pct === 100 ? 'bg-[var(--semantic-success)]' : 'bg-[var(--accent-primary)]'}
+                  trackClass="bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
                   heightClass="h-2"
                 />
               </div>
@@ -250,10 +334,12 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
       </div>
 
       {/* Badges & Unit Trophies */}
-      <div className="rounded-2xl border border-[#FAF6EE]/10 bg-[#111B33] p-6 space-y-4">
+      <div className="theme-surface rounded-2xl border p-6 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-bold text-[#FAF6EE]">Milestones & Trophies</h2>
-          <span className="font-mono-num text-xs text-[#8FA3C4]">
+          <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+            Milestones & Trophies
+          </h2>
+          <span className="font-mono-num text-xs text-[var(--text-muted)]">
             {progress.earnedBadgeIds.length} / {BADGES.length} earned
           </span>
         </div>
@@ -273,19 +359,17 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
                 key={badge.id}
                 className={`rounded-xl border p-4 flex items-start gap-3 ${
                   earned
-                    ? 'border-[#22D3EE]/40 bg-[#172544]'
-                    : 'border-[#FAF6EE]/8 bg-[#0D162B]/70 opacity-75'
+                    ? 'border-[var(--accent-primary)]/40 bg-[var(--bg-elevated)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 opacity-75'
                 }`}
               >
                 <div
                   className={`flex h-9 w-9 items-center justify-center rounded-lg shrink-0 ${
                     earned
-                      ? badge.category === 'unit'
-                        ? 'bg-[#FBBF24]/15 text-[#FBBF24]'
-                        : badge.category === 'streak'
-                        ? 'bg-[#F59E0B]/15 text-[#FBBF24]'
-                        : 'bg-[#22D3EE]/15 text-[#22D3EE]'
-                      : 'bg-[#111B33] text-[#8FA3C4]'
+                      ? badge.category === 'unit' || badge.category === 'streak'
+                        ? 'bg-[var(--semantic-warn-soft)] text-[var(--semantic-warn)]'
+                        : 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-muted)]'
                   }`}
                 >
                   {earned ? (
@@ -295,11 +379,11 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
                   )}
                 </div>
                 <div>
-                  <p className="font-display text-sm font-semibold text-[#FAF6EE]">
+                  <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
                     {badge.title}
                   </p>
-                  <p className="mt-0.5 text-xs text-[#C5D1E4]">{badge.description}</p>
-                  <p className="mt-1.5 font-mono-num text-[11px] text-[#8FA3C4]">
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{badge.description}</p>
+                  <p className="mt-1.5 font-mono-num text-[11px] text-[var(--text-muted)]">
                     {earned ? 'Unlocked' : badge.criteriaLabel}
                   </p>
                 </div>

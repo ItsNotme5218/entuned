@@ -12,6 +12,7 @@ import {
 import { ALL_NODES, getAllExercisesMap, getNodeById } from './data/curriculum';
 import { audioEngine } from './lib/audioEngine';
 import {
+  applyDocumentTheme,
   applyOnboardingSelection,
   applySessionCompletion,
   createInitialProgress,
@@ -60,11 +61,17 @@ export function App() {
 
   const exerciseLookup = useMemo(() => getAllExercisesMap(), []);
 
-  // Persist progress & sync audio engine
+  // Preload core grand piano samples unobtrusively on mount
+  useEffect(() => {
+    audioEngine.preloadCoreSamples();
+  }, []);
+
+  // Persist progress
   useEffect(() => {
     saveProgress(progress);
   }, [progress]);
 
+  // Persist settings, sync audio engine, and reactively apply Light/Dark/System theme
   useEffect(() => {
     saveSettings(settings);
     audioEngine.configure({
@@ -72,6 +79,16 @@ export function App() {
       sfxEnabled: settings.sfxEnabled,
       masterVolume: settings.masterVolume ?? 0.85,
     });
+
+    const themePref = settings.theme ?? 'dark';
+    applyDocumentTheme(themePref);
+
+    if (themePref === 'system' && typeof window !== 'undefined' && window.matchMedia) {
+      const media = window.matchMedia('(prefers-color-scheme: dark)');
+      const handleMediaChange = () => applyDocumentTheme('system');
+      media.addEventListener('change', handleMediaChange);
+      return () => media.removeEventListener('change', handleMediaChange);
+    }
   }, [settings]);
 
   const handleOnboardingComplete = (level: ExperienceLevel, focus: InstrumentFocus) => {
@@ -106,7 +123,6 @@ export function App() {
       .map((item) => exerciseLookup[item.exerciseId]?.exercise)
       .filter((x): x is Exercise => Boolean(x));
 
-    // Persist generated mix so steps stay consistent across refreshes
     if (!progress.dailyMix || progress.dailyMix.dateKey !== mix.dateKey) {
       setProgress((prev) => ({ ...prev, dailyMix: mix }));
     }
@@ -138,7 +154,6 @@ export function App() {
   };
 
   const handleRecordMistake = (exercise: Exercise) => {
-    // Handled alongside SRS in handleAnswerEvaluated; keep fallback safety for direct calls
     setProgress((prev) => {
       const exists = prev.missedExercises.some((m) => m.exerciseId === exercise.id);
       if (exists) return prev;
@@ -223,13 +238,13 @@ export function App() {
   return (
     <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
       <div
-        className={`min-h-screen bg-[#0A1120] text-[#FAF6EE] flex ${
+        className={`min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex transition-colors duration-200 ${
           settings.reducedMotion ? 'reduced-motion' : ''
         }`}
       >
         {/* Desktop Left Navigation Rail (hidden on mobile) */}
         {!runningSession && (
-          <aside className="hidden md:flex md:w-60 md:flex-col md:fixed md:inset-y-0 border-r border-[#FAF6EE]/10 bg-[#0D162B] px-4 py-6 justify-between z-30">
+          <aside className="hidden md:flex md:w-60 md:flex-col md:fixed md:inset-y-0 border-r border-[var(--border-hairline)] bg-[var(--bg-rail)] px-4 py-6 justify-between z-30 transition-colors duration-200">
             <div className="space-y-8">
               <div className="px-2">
                 <EntunedLogo />
@@ -245,15 +260,15 @@ export function App() {
                       onClick={() => setActiveTab(item.id)}
                       className={`relative tactile-btn w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 min-h-[44px] text-sm font-semibold transition-colors whitespace-nowrap ${
                         active
-                          ? 'text-[#22D3EE]'
-                          : 'text-[#C5D1E4] hover:bg-[#111B33] hover:text-[#FAF6EE]'
+                          ? 'text-[var(--accent-primary)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {active && (
                         <motion.span
                           layoutId="desktop-nav-active"
                           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                          className="absolute inset-0 rounded-xl bg-[#172544] border border-[#22D3EE]/35 -z-10"
+                          className="absolute inset-0 rounded-xl bg-[var(--bg-surface)] border border-[var(--accent-primary)]/35 -z-10 shadow-xs"
                         />
                       )}
                       {item.icon}
@@ -265,13 +280,13 @@ export function App() {
             </div>
 
             {/* Quick Audio & Hearts Status in Side Rail */}
-            <div className="space-y-3 border-t border-[#FAF6EE]/10 pt-4">
-              <div className="flex items-center justify-between px-2 text-xs text-[#C5D1E4]">
+            <div className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
+              <div className="flex items-center justify-between px-2 text-xs text-[var(--text-secondary)]">
                 <span className="flex items-center gap-1.5">
-                  <Heart className="h-4 w-4 text-[#FB7185] fill-[#FB7185]" aria-hidden="true" />
+                  <Heart className="h-4 w-4 text-[var(--semantic-danger)] fill-[var(--semantic-danger)]" aria-hidden="true" />
                   <span>Hearts</span>
                 </span>
-                <span className="font-mono-num font-bold text-[#FAF6EE]">
+                <span className="font-mono-num font-bold text-[var(--text-primary)]">
                   {progress.hearts}/5
                 </span>
               </div>
@@ -285,17 +300,17 @@ export function App() {
                     sfxEnabled: !s.pianoAudioEnabled,
                   }))
                 }
-                className="tactile-btn w-full flex items-center justify-between rounded-xl border border-[#FAF6EE]/10 bg-[#111B33] px-3 py-2.5 min-h-[44px] text-xs font-medium text-[#C5D1E4] hover:text-[#FAF6EE]"
+                className="tactile-btn w-full flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2.5 min-h-[44px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 <span className="flex items-center gap-2">
                   {settings.pianoAudioEnabled ? (
-                    <Volume2 className="h-4 w-4 text-[#22D3EE]" aria-hidden="true" />
+                    <Volume2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
                   ) : (
-                    <VolumeX className="h-4 w-4 text-[#8FA3C4]" aria-hidden="true" />
+                    <VolumeX className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
                   )}
                   <span>{settings.pianoAudioEnabled ? 'Audio on' : 'Audio muted'}</span>
                 </span>
-                <span className="text-[11px] text-[#8FA3C4]">Toggle</span>
+                <span className="text-[11px] text-[var(--text-muted)]">Toggle</span>
               </button>
             </div>
           </aside>
@@ -309,12 +324,12 @@ export function App() {
         >
           {/* Mobile Top Header */}
           {!runningSession && (
-            <header className="md:hidden sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[#FAF6EE]/10 bg-[#0A1120]/95 backdrop-blur-md px-4">
+            <header className="md:hidden sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/92 backdrop-blur-md px-4">
               <EntunedLogo />
 
               <div className="flex items-center gap-3 shrink-0">
-                <span className="inline-flex items-center gap-1 font-mono-num text-xs font-bold text-[#FAF6EE]">
-                  <Heart className="h-3.5 w-3.5 text-[#FB7185] fill-[#FB7185]" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1 font-mono-num text-xs font-bold text-[var(--text-primary)]">
+                  <Heart className="h-3.5 w-3.5 text-[var(--semantic-danger)] fill-[var(--semantic-danger)]" aria-hidden="true" />
                   {progress.hearts}
                 </span>
                 <button
@@ -327,12 +342,12 @@ export function App() {
                       sfxEnabled: !s.pianoAudioEnabled,
                     }))
                   }
-                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#FAF6EE]/10 bg-[#111B33] text-[#FAF6EE]"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                 >
                   {settings.pianoAudioEnabled ? (
-                    <Volume2 className="h-4 w-4 text-[#22D3EE]" aria-hidden="true" />
+                    <Volume2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
                   ) : (
-                    <VolumeX className="h-4 w-4 text-[#8FA3C4]" aria-hidden="true" />
+                    <VolumeX className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
                   )}
                 </button>
               </div>
@@ -469,7 +484,7 @@ export function App() {
         {/* Mobile Bottom Navigation Bar */}
         {!runningSession && (
           <nav
-            className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-[#FAF6EE]/10 bg-[#0D162B]/95 backdrop-blur-md grid grid-cols-4 items-center px-2"
+            className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-[var(--border-hairline)] bg-[var(--bg-rail)]/95 backdrop-blur-md grid grid-cols-4 items-center px-2"
             aria-label="Mobile navigation"
           >
             {navItems.map((item) => {
@@ -480,14 +495,16 @@ export function App() {
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   className={`relative flex flex-col items-center justify-center min-h-[44px] rounded-lg transition-colors ${
-                    active ? 'text-[#22D3EE]' : 'text-[#8FA3C4] hover:text-[#FAF6EE]'
+                    active
+                      ? 'text-[var(--accent-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="mobile-nav-indicator"
                       transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                      className="absolute top-0 h-0.5 w-8 rounded-full bg-[#22D3EE]"
+                      className="absolute top-0 h-0.5 w-8 rounded-full bg-[var(--accent-primary)]"
                     />
                   )}
                   {item.icon}

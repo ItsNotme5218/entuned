@@ -44,10 +44,10 @@ export const TheoryTermTooltip: React.FC<TheoryTermTooltipProps> = ({ termKey, l
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label={`Explain term: ${entry.term}`}
-        className="inline-flex items-center gap-0.5 border-b border-dotted border-[#22D3EE]/65 text-[#FAF6EE] hover:text-[#22D3EE] transition-colors font-medium focus-visible:rounded"
+        className="inline-flex items-center gap-0.5 border-b border-dotted border-[var(--accent-primary)]/75 text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors font-medium focus-visible:rounded"
       >
         <span>{label ?? termKey}</span>
-        <HelpCircle className="h-3 w-3 text-[#22D3EE]/80 shrink-0" aria-hidden="true" />
+        <HelpCircle className="h-3 w-3 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
       </button>
 
       <AnimatePresence>
@@ -59,17 +59,17 @@ export const TheoryTermTooltip: React.FC<TheoryTermTooltipProps> = ({ termKey, l
             transition={{ duration: 0.14 }}
             role="dialog"
             aria-label={entry.term}
-            className="absolute left-0 top-full z-50 mt-2 w-64 sm:w-72 rounded-xl border border-[#22D3EE]/35 bg-[#0A1120] p-3.5 text-left shadow-xl block"
+            className="theme-surface absolute left-0 top-full z-50 mt-2 w-64 sm:w-72 rounded-xl border border-[var(--accent-primary)]/40 p-3.5 text-left shadow-xl block"
           >
-            <span className="block font-display text-xs font-bold text-[#22D3EE]">
+            <span className="block font-display text-xs font-bold text-[var(--accent-primary)]">
               {entry.term}
             </span>
-            <span className="mt-1 block text-xs text-[#C5D1E4] leading-relaxed font-normal">
+            <span className="mt-1 block text-xs text-[var(--text-secondary)] leading-relaxed font-normal">
               {entry.shortDef}
             </span>
             {entry.example && (
-              <span className="mt-2 block rounded-lg bg-[#111B33] px-2.5 py-1.5 text-[11px] text-[#FAF6EE] font-normal">
-                <strong className="text-[#A78BFA]">Ex:</strong> {entry.example}
+              <span className="theme-subtle mt-2 block rounded-lg border px-2.5 py-1.5 text-[11px] text-[var(--text-primary)] font-normal">
+                <strong className="text-[var(--accent-secondary)]">Ex:</strong> {entry.example}
               </span>
             )}
           </motion.span>
@@ -82,7 +82,6 @@ export const TheoryTermTooltip: React.FC<TheoryTermTooltipProps> = ({ termKey, l
 const GLOSSARY_KEYS = Object.keys(THEORY_GLOSSARY).sort((a, b) => b.length - a.length);
 
 export const TheoryGlossaryText: React.FC<{ text: string }> = ({ text }) => {
-  // Highlight at most one glossary term per text block so prose stays clean and uncluttered
   const lower = text.toLowerCase();
   let bestMatch: { key: string; index: number; raw: string } | null = null;
 

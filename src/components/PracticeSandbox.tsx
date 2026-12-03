@@ -69,10 +69,10 @@ function buildListeningRound(
     if (category === 'notes') {
       const pool =
         difficulty === 'easy'
-          ? [60, 62, 64, 65, 67] // C D E F G
+          ? [60, 62, 64, 65, 67]
           : difficulty === 'medium'
-          ? [60, 62, 64, 65, 67, 69, 71] // Full C major white keys
-          : [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71]; // Full chromatic octave
+          ? [60, 62, 64, 65, 67, 69, 71]
+          : [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71];
       const targetMidi = pool[Math.floor(Math.random() * pool.length)];
       const targetLabel = midiToNoteName(targetMidi);
 
@@ -200,17 +200,15 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<SandboxTab>('review');
 
-  // Free-play piano state
   const [holdMode, setHoldMode] = useState(false);
   const [heldMidis, setHeldMidis] = useState<number[]>([]);
   const [lastPlayedMidi, setLastPlayedMidi] = useState<number | null>(null);
   const [showLabels, setShowLabels] = useState(settings.showPianoLabels);
   const [showShortcuts, setShowShortcuts] = useState(true);
 
-  // Metronome state
   const [bpm, setBpm] = useState(96);
   const [metroRunning, setMetroRunning] = useState(false);
-  const [metroBeat, setMetroBeat] = useState(0); // 0..3
+  const [metroBeat, setMetroBeat] = useState(0);
   const [metroSoundOn, setMetroSoundOn] = useState(true);
   const tapTimesRef = useRef<number[]>([]);
 
@@ -251,7 +249,6 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
     }
   };
 
-  // Listening Quiz state
   const [earCategory, setEarCategory] = useState<ListeningCategory>('intervals');
   const [earDifficulty, setEarDifficulty] = useState<ListeningDifficulty>('easy');
   const [earQuestions, setEarQuestions] = useState<EarQuestion[]>(() =>
@@ -265,11 +262,11 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
 
   const playEarPrompt = useCallback((q: EarQuestion) => {
     if (q.playKind === 'note') {
-      audioEngine.playNote(q.midis[0], 1.0, 0.36);
+      audioEngine.playNote(q.midis[0], 1.1, 0.72);
     } else if (q.playKind === 'interval') {
-      audioEngine.playSequence(q.midis, 420, 0.75);
+      audioEngine.playSequence(q.midis, 420, 0.85);
     } else {
-      audioEngine.playChord(q.midis, 1.3, 45);
+      audioEngine.playChord(q.midis, 1.4, 45);
     }
   }, []);
 
@@ -312,10 +309,9 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
     }
   };
 
-  // Chord Progression Playground state
-  const [progRootIdx, setProgRootIdx] = useState(0); // C
+  const [progRootIdx, setProgRootIdx] = useState(0);
   const [progMode, setProgMode] = useState<'major' | 'minor'>('major');
-  const [progDegrees, setProgDegrees] = useState<number[]>([0, 4, 5, 3]); // I - V - vi - IV
+  const [progDegrees, setProgDegrees] = useState<number[]>([0, 4, 5, 3]);
   const [activeSlot, setActiveSlot] = useState<number>(0);
   const [playingSlot, setPlayingSlot] = useState<number | null>(null);
   const progTimersRef = useRef<number[]>([]);
@@ -356,9 +352,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
   const activeProgChord =
     diatonicChords[progDegrees[playingSlot ?? activeSlot] ?? 0] ?? diatonicChords[0];
 
-  // Chord & Scale Explorer state
   const [explorerMode, setExplorerMode] = useState<'scale' | 'chord'>('chord');
-  const [rootIndex, setRootIndex] = useState(0); // C
+  const [rootIndex, setRootIndex] = useState(0);
   const [selectedScaleId, setSelectedScaleId] = useState(SCALE_DEFINITIONS[0].id);
   const [selectedChordId, setSelectedChordId] = useState(CHORD_DEFINITIONS[0].id);
 
@@ -406,17 +401,17 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
     <div className="space-y-6">
       <div className="flex flex-col gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#FAF6EE]">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
             Practice Studio
           </h1>
-          <p className="mt-1 text-sm text-[#8FA3C4]">
-            Train your ear, jam with the electric piano & metronome, build chord progressions, or clear spaced reviews.
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            Train your ear, play the acoustic grand piano & metronome, build chord progressions, or clear spaced reviews.
           </p>
         </div>
 
         {/* Sub-navigation segmented buttons */}
         <div
-          className="flex overflow-x-auto rounded-xl border border-[#FAF6EE]/10 bg-[#111B33] p-1 gap-1"
+          className="theme-surface flex overflow-x-auto rounded-xl border p-1 gap-1"
           role="tablist"
           aria-label="Practice studio tools"
         >
@@ -430,14 +425,16 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                 aria-selected={active}
                 onClick={() => setSubTab(tab.id)}
                 className={`relative rounded-lg px-3.5 py-2.5 min-h-[40px] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 z-10 ${
-                  active ? 'text-[#082F49]' : 'text-[#C5D1E4] hover:text-[#FAF6EE]'
+                  active
+                    ? 'text-[var(--accent-primary-ink)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="sandbox-tab-bg"
                     transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-0 rounded-lg bg-[#22D3EE] -z-10"
+                    className="absolute inset-0 rounded-lg bg-[var(--accent-primary)] -z-10"
                   />
                 )}
                 {tab.label}
@@ -459,18 +456,18 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
           {subTab === 'review' && (
             <div className="space-y-5">
               <div className="grid gap-4 lg:grid-cols-2">
-                <div className="rounded-2xl border border-[#A78BFA]/30 bg-[#111B33] p-6 flex flex-col justify-between gap-4">
+                <div className="theme-surface rounded-2xl border border-[var(--accent-secondary)]/35 p-6 flex flex-col justify-between gap-4">
                   <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 text-xs text-[#A78BFA] font-mono-num">
+                    <div className="flex items-center gap-2 text-xs text-[var(--accent-secondary)] font-mono-num">
                       <Brain className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Spaced Repetition</span>
                       <span aria-hidden="true">·</span>
                       <span>{dueSrsItems.length} due now</span>
                     </div>
-                    <h2 className="font-display text-xl font-bold text-[#FAF6EE]">
+                    <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">
                       Due Concepts Review
                     </h2>
-                    <p className="text-sm text-[#C5D1E4]">
+                    <p className="text-sm text-[var(--text-secondary)]">
                       Recall concepts right before you forget them. Nailing items pushes their next review further out.
                     </p>
                   </div>
@@ -478,9 +475,9 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                     type="button"
                     disabled={dueSrsItems.length === 0}
                     onClick={onStartSrsReview}
-                    className="tactile-btn inline-flex items-center justify-center gap-2 rounded-xl bg-[#A78BFA]/20 border border-[#A78BFA]/50 px-5 py-3 min-h-[44px] text-sm font-bold text-[#FAF6EE] hover:bg-[#A78BFA]/30 disabled:opacity-45 disabled:cursor-not-allowed"
+                    className="tactile-btn inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--accent-secondary-soft)] border border-[var(--accent-secondary)]/45 px-5 py-3 min-h-[44px] text-sm font-bold text-[var(--accent-secondary)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed"
                   >
-                    <Brain className="h-4 w-4 text-[#A78BFA]" aria-hidden="true" />
+                    <Brain className="h-4 w-4" aria-hidden="true" />
                     <span>
                       {dueSrsItems.length > 0
                         ? `Review ${Math.min(5, dueSrsItems.length)} due items`
@@ -489,24 +486,24 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                   </button>
                 </div>
 
-                <div className="rounded-2xl border border-[#FAF6EE]/12 bg-[#111B33] p-6 flex flex-col justify-between gap-4">
+                <div className="theme-surface rounded-2xl border p-6 flex flex-col justify-between gap-4">
                   <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 text-xs text-[#8FA3C4] font-mono-num">
+                    <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] font-mono-num">
                       <span>Hearts: {progress.hearts}/5</span>
                       <span aria-hidden="true">·</span>
                       <span>3-question drill</span>
                     </div>
-                    <h2 className="font-display text-xl font-bold text-[#FAF6EE]">
+                    <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">
                       Heart Refill Practice
                     </h2>
-                    <p className="text-sm text-[#C5D1E4]">
+                    <p className="text-sm text-[var(--text-secondary)]">
                       Run a quick 3-question warmup drawn from missed or unlocked exercises to restore +2 hearts.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={onStartRefillDrill}
-                    className="tactile-btn inline-flex items-center justify-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-5 py-3 min-h-[44px] text-sm font-bold text-[#082F49] hover:bg-[#38E2FB]"
+                    className="tactile-btn theme-cta inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 min-h-[44px] text-sm font-bold"
                   >
                     <Heart className="h-4 w-4" aria-hidden="true" />
                     <span>Start 3-question drill</span>
@@ -514,29 +511,28 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                 </div>
               </div>
 
-              {/* Spaced Repetition Memory Schedule */}
-              <div className="rounded-2xl border border-[#FAF6EE]/10 bg-[#111B33] p-6">
+              <div className="theme-surface rounded-2xl border p-6">
                 <div className="flex items-center justify-between gap-2 mb-4">
-                  <h3 className="font-display text-base font-bold text-[#FAF6EE]">
+                  <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
                     Tracked Memory Schedule
                   </h3>
-                  <span className="font-mono-num text-xs text-[#8FA3C4]">
+                  <span className="font-mono-num text-xs text-[var(--text-muted)]">
                     {allSrsItems.length} tracked
                   </span>
                 </div>
 
                 {allSrsItems.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#FAF6EE]/12 bg-[#0D162B] p-6 text-center space-y-2">
-                    <CheckCircle2 className="h-7 w-7 text-[#34D399] mx-auto" aria-hidden="true" />
-                    <p className="font-display text-sm font-semibold text-[#FAF6EE]">
+                  <div className="theme-subtle rounded-xl border border-dashed p-6 text-center space-y-2">
+                    <CheckCircle2 className="h-7 w-7 text-[var(--semantic-success)] mx-auto" aria-hidden="true" />
+                    <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
                       No review items queued yet
                     </p>
-                    <p className="text-xs text-[#8FA3C4]">
+                    <p className="text-xs text-[var(--text-muted)]">
                       As you answer questions in lessons, Daily Mix, or check-ins, spaced repetition tracks your recall intervals here.
                     </p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-[#FAF6EE]/8">
+                  <div className="divide-y divide-[var(--border-hairline)]">
                     {allSrsItems.slice(0, 12).map((item) => {
                       const found = exerciseLookup[item.exerciseId];
                       if (!found) return null;
@@ -548,33 +544,33 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                         >
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2 text-xs">
-                              <span className="font-medium text-[#A78BFA]">
+                              <span className="font-medium text-[var(--accent-secondary)]">
                                 {item.conceptTag}
                               </span>
-                              <span aria-hidden="true" className="text-[#8FA3C4]">·</span>
+                              <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
                               <span
                                 className={`font-mono-num font-semibold ${
-                                  isDue ? 'text-[#FBBF24]' : 'text-[#34D399]'
+                                  isDue ? 'text-[var(--semantic-warn)]' : 'text-[var(--semantic-success)]'
                                 }`}
                               >
                                 {formatSrsSchedule(item.nextReviewAt)}
                               </span>
-                              <span aria-hidden="true" className="text-[#8FA3C4]">·</span>
-                              <span className="font-mono-num text-[#8FA3C4]">
+                              <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
+                              <span className="font-mono-num text-[var(--text-muted)]">
                                 Streak {item.consecutiveCorrect}
                               </span>
                             </div>
-                            <p className="text-sm font-medium text-[#FAF6EE]">
+                            <p className="text-sm font-medium text-[var(--text-primary)]">
                               {found.exercise.prompt}
                             </p>
-                            <p className="text-xs text-[#8FA3C4]">{found.exercise.explanation}</p>
+                            <p className="text-xs text-[var(--text-muted)]">{found.exercise.explanation}</p>
                           </div>
                           {progress.missedExercises.some((m) => m.exerciseId === item.exerciseId) && (
                             <button
                               type="button"
                               onClick={() => onClearMissedExercise(item.exerciseId)}
                               aria-label={`Remove ${item.conceptTag} from missed list`}
-                              className="rounded-lg p-2 text-[#8FA3C4] hover:bg-[#FAF6EE]/10 hover:text-[#FAF6EE] shrink-0"
+                              className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] shrink-0"
                               title="Clear from missed list"
                             >
                               <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -592,14 +588,14 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
           {/* TAB 2: PIANO & METRONOME */}
           {subTab === 'piano' && (
             <div className="space-y-5">
-              <div className="rounded-2xl border border-[#FAF6EE]/12 bg-[#111B33] p-5 sm:p-6 space-y-5">
+              <div className="theme-surface rounded-2xl border p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <h2 className="font-display text-lg font-bold text-[#FAF6EE]">
-                      Electric Piano Keyboard
+                    <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+                      Grand Piano Keyboard
                     </h2>
-                    <p className="text-xs text-[#8FA3C4]">
-                      Tap keys directly, shift octaves, or use your keyboard (Z–M lower octave, Q–I upper octave).
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Hold keys to sustain or release softly, shift octaves, or use your keyboard (Z–M lower, Q–I upper).
                     </p>
                   </div>
 
@@ -612,8 +608,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                       }}
                       className={`tactile-btn rounded-lg border px-3 py-2 min-h-[38px] text-xs font-semibold transition-colors whitespace-nowrap ${
                         holdMode
-                          ? 'border-[#22D3EE] bg-[#22D3EE]/15 text-[#22D3EE]'
-                          : 'border-[#FAF6EE]/12 bg-[#0D162B] text-[#C5D1E4]'
+                          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
                       }`}
                     >
                       {holdMode ? 'Chord Hold: On' : 'Chord Hold: Off'}
@@ -622,7 +618,7 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowLabels((v) => !v)}
-                      className="tactile-btn rounded-lg border border-[#FAF6EE]/12 bg-[#0D162B] px-3 py-2 min-h-[38px] text-xs font-medium text-[#C5D1E4] hover:text-[#FAF6EE] whitespace-nowrap"
+                      className="tactile-btn rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 min-h-[38px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap"
                     >
                       {showLabels ? 'Hide note names' : 'Show note names'}
                     </button>
@@ -630,7 +626,7 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowShortcuts((v) => !v)}
-                      className="tactile-btn inline-flex items-center gap-1.5 rounded-lg border border-[#FAF6EE]/12 bg-[#0D162B] px-3 py-2 min-h-[38px] text-xs font-medium text-[#C5D1E4] hover:text-[#FAF6EE] whitespace-nowrap"
+                      className="tactile-btn inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 min-h-[38px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap"
                     >
                       <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{showShortcuts ? 'Hide keys' : 'Show keys'}</span>
@@ -656,26 +652,26 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                   }}
                 />
 
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] px-4 py-3">
-                  <div className="text-sm text-[#C5D1E4]">
+                <div className="theme-subtle flex flex-wrap items-center justify-between gap-4 rounded-xl border px-4 py-3">
+                  <div className="text-sm text-[var(--text-secondary)]">
                     {holdMode ? (
                       <>
-                        <span className="text-[#8FA3C4]">Held notes: </span>
-                        <span className="font-mono-num font-semibold text-[#FAF6EE]">
+                        <span className="text-[var(--text-muted)]">Held notes: </span>
+                        <span className="font-mono-num font-semibold text-[var(--text-primary)]">
                           {heldMidis.length > 0
                             ? heldMidis.map((m) => midiToNoteName(m)).join(' · ')
                             : 'Tap multiple keys to build a chord'}
                         </span>
                         {detectedHeldChord && (
-                          <span className="ml-3 font-display font-semibold text-[#22D3EE]">
+                          <span className="ml-3 font-display font-semibold text-[var(--accent-primary)]">
                             {detectedHeldChord}
                           </span>
                         )}
                       </>
                     ) : (
                       <>
-                        <span className="text-[#8FA3C4]">Last played: </span>
-                        <span className="font-mono-num font-semibold text-[#FAF6EE]">
+                        <span className="text-[var(--text-muted)]">Last played: </span>
+                        <span className="font-mono-num font-semibold text-[var(--text-primary)]">
                           {lastPlayedMidi !== null ? midiToNoteName(lastPlayedMidi) : 'Ready to play'}
                         </span>
                       </>
@@ -686,8 +682,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                     <div className="flex items-center gap-2.5">
                       <button
                         type="button"
-                        onClick={() => audioEngine.playChord(heldMidis, 1.3, 35)}
-                        className="tactile-btn inline-flex items-center gap-1.5 rounded-lg bg-[#22D3EE] px-3 py-1.5 text-xs font-bold text-[#082F49]"
+                        onClick={() => audioEngine.playChord(heldMidis, 1.4, 35)}
+                        className="tactile-btn theme-cta inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold"
                       >
                         <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Play chord</span>
@@ -695,7 +691,7 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                       <button
                         type="button"
                         onClick={() => setHeldMidis([])}
-                        className="tactile-btn inline-flex items-center gap-1.5 rounded-lg border border-[#FAF6EE]/12 bg-[#172544] px-3 py-1.5 text-xs font-medium text-[#C5D1E4]"
+                        className="tactile-btn theme-elevated inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)]"
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Clear</span>
@@ -706,16 +702,17 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
               </div>
 
               {/* Metronome Studio Card */}
-              <div className="rounded-2xl border border-[#FAF6EE]/12 bg-[#111B33] p-5 sm:p-6 space-y-4">
+              <div className="theme-surface rounded-2xl border p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <h3 className="font-display text-lg font-bold text-[#FAF6EE]">Metronome</h3>
-                    <p className="text-xs text-[#8FA3C4]">
+                    <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
+                      Metronome
+                    </h3>
+                    <p className="text-xs text-[var(--text-muted)]">
                       Keep steady time while practicing scales, chords, or rhythms.
                     </p>
                   </div>
 
-                  {/* 4-Beat Visual Indicator */}
                   <div className="flex items-center gap-2.5" aria-label="Beat indicator">
                     {[0, 1, 2, 3].map((beat) => {
                       const active = metroRunning && metroBeat === beat;
@@ -725,9 +722,9 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                           className={`flex h-9 w-9 items-center justify-center rounded-lg border font-mono-num text-xs font-bold transition-all ${
                             active
                               ? beat === 0
-                                ? 'border-[#22D3EE] bg-[#22D3EE] text-[#082F49] scale-105'
-                                : 'border-[#A78BFA] bg-[#A78BFA] text-[#1E1038] scale-105'
-                              : 'border-[#FAF6EE]/12 bg-[#0D162B] text-[#8FA3C4]'
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-ink)] scale-105'
+                                : 'border-[var(--accent-secondary)] bg-[var(--accent-secondary)] text-white scale-105'
+                              : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-muted)]'
                           }`}
                         >
                           {beat + 1}
@@ -737,20 +734,22 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-4">
+                <div className="theme-subtle flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4">
                   <div className="flex items-center gap-3 flex-1 min-w-[220px]">
                     <button
                       type="button"
                       onClick={() => setBpm((b) => Math.max(40, b - 4))}
                       aria-label="Decrease tempo"
-                      className="tactile-btn flex h-10 w-10 items-center justify-center rounded-lg border border-[#FAF6EE]/12 bg-[#111B33] text-[#FAF6EE]"
+                      className="tactile-btn theme-surface flex h-10 w-10 items-center justify-center rounded-lg border text-[var(--text-primary)]"
                     >
                       <Minus className="h-4 w-4" aria-hidden="true" />
                     </button>
                     <div className="flex-1 space-y-1">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-[#8FA3C4]">Tempo</span>
-                        <span className="font-mono-num font-bold text-[#FAF6EE]">{bpm} BPM</span>
+                        <span className="text-[var(--text-muted)]">Tempo</span>
+                        <span className="font-mono-num font-bold text-[var(--text-primary)]">
+                          {bpm} BPM
+                        </span>
                       </div>
                       <input
                         type="range"
@@ -759,14 +758,14 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                         value={bpm}
                         aria-label="Metronome tempo in beats per minute"
                         onChange={(e) => setBpm(Number(e.target.value))}
-                        className="w-full accent-[#22D3EE] cursor-pointer"
+                        className="w-full accent-[var(--accent-primary)] cursor-pointer"
                       />
                     </div>
                     <button
                       type="button"
                       onClick={() => setBpm((b) => Math.min(200, b + 4))}
                       aria-label="Increase tempo"
-                      className="tactile-btn flex h-10 w-10 items-center justify-center rounded-lg border border-[#FAF6EE]/12 bg-[#111B33] text-[#FAF6EE]"
+                      className="tactile-btn theme-surface flex h-10 w-10 items-center justify-center rounded-lg border text-[var(--text-primary)]"
                     >
                       <Plus className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -776,7 +775,7 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                     <button
                       type="button"
                       onClick={handleTapTempo}
-                      className="tactile-btn rounded-xl border border-[#FAF6EE]/12 bg-[#172544] px-3.5 py-2.5 min-h-[42px] text-xs font-semibold text-[#FAF6EE] hover:border-[#22D3EE]/50"
+                      className="tactile-btn theme-elevated rounded-xl border px-3.5 py-2.5 min-h-[42px] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
                     >
                       Tap tempo
                     </button>
@@ -785,8 +784,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                       onClick={() => setMetroSoundOn((v) => !v)}
                       className={`tactile-btn rounded-xl border px-3.5 py-2.5 min-h-[42px] text-xs font-semibold ${
                         metroSoundOn
-                          ? 'border-[#22D3EE]/40 bg-[#172544] text-[#22D3EE]'
-                          : 'border-[#FAF6EE]/12 bg-[#111B33] text-[#8FA3C4]'
+                          ? 'border-[var(--accent-primary)]/45 bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
                       }`}
                     >
                       {metroSoundOn ? 'Click: On' : 'Click: Visual only'}
@@ -796,8 +795,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                       onClick={() => setMetroRunning((v) => !v)}
                       className={`tactile-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 min-h-[42px] text-xs font-bold ${
                         metroRunning
-                          ? 'bg-[#FB7185] text-[#4C0519]'
-                          : 'bg-[#22D3EE] border-b-2 border-[#0891B2] text-[#082F49]'
+                          ? 'bg-[var(--semantic-danger)] text-white'
+                          : 'theme-cta'
                       }`}
                     >
                       {metroRunning ? (
@@ -821,7 +820,7 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
           {/* TAB 3: LISTENING QUIZZES */}
           {subTab === 'listening' && (
             <div className="space-y-5">
-              <div className="rounded-2xl border border-[#FAF6EE]/12 bg-[#111B33] p-5 sm:p-6 space-y-5">
+              <div className="theme-surface rounded-2xl border p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-2">
                     {(
@@ -837,8 +836,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                         onClick={() => startNewEarRound(cat.id, earDifficulty)}
                         className={`tactile-btn rounded-lg border px-3.5 py-2 min-h-[40px] text-xs font-semibold transition-colors ${
                           earCategory === cat.id
-                            ? 'border-[#22D3EE] bg-[#172544] text-[#22D3EE]'
-                            : 'border-[#FAF6EE]/10 bg-[#0D162B] text-[#C5D1E4]'
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
                         }`}
                       >
                         {cat.label}
@@ -854,8 +853,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                         onClick={() => startNewEarRound(earCategory, diff)}
                         className={`rounded-lg border px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
                           earDifficulty === diff
-                            ? 'border-[#A78BFA] bg-[#A78BFA]/20 text-[#FAF6EE]'
-                            : 'border-[#FAF6EE]/10 bg-[#0D162B] text-[#8FA3C4] hover:text-[#FAF6EE]'
+                            ? 'border-[var(--accent-secondary)] bg-[var(--accent-secondary-soft)] text-[var(--accent-secondary)] font-semibold'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         {diff}
@@ -865,21 +864,23 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                 </div>
 
                 {earRoundComplete ? (
-                  <div className="rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-6 text-center space-y-4">
-                    <Ear className="h-8 w-8 text-[#22D3EE] mx-auto" aria-hidden="true" />
+                  <div className="theme-subtle rounded-xl border p-6 text-center space-y-4">
+                    <Ear className="h-8 w-8 text-[var(--accent-primary)] mx-auto" aria-hidden="true" />
                     <div>
-                      <h3 className="font-display text-xl font-bold text-[#FAF6EE]">
+                      <h3 className="font-display text-xl font-bold text-[var(--text-primary)]">
                         Listening Round Complete
                       </h3>
-                      <p className="mt-1 text-sm text-[#C5D1E4]">
-                        You identified <strong className="text-[#FAF6EE]">{earScore}</strong> of{' '}
-                        {earQuestions.length} correctly ({Math.round((earScore / earQuestions.length) * 100)}%).
+                      <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                        You identified{' '}
+                        <strong className="text-[var(--text-primary)]">{earScore}</strong> of{' '}
+                        {earQuestions.length} correctly (
+                        {Math.round((earScore / earQuestions.length) * 100)}%).
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => startNewEarRound(earCategory, earDifficulty)}
-                      className="tactile-btn inline-flex items-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-5 py-2.5 min-h-[44px] text-sm font-bold text-[#082F49]"
+                      className="tactile-btn theme-cta inline-flex items-center gap-2 rounded-xl px-5 py-2.5 min-h-[44px] text-sm font-bold"
                     >
                       <RotateCcw className="h-4 w-4" aria-hidden="true" />
                       <span>Start another round</span>
@@ -887,26 +888,26 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                   </div>
                 ) : currentEarQuestion ? (
                   <div className="space-y-5">
-                    <div className="flex items-center justify-between text-xs font-mono-num text-[#8FA3C4]">
+                    <div className="flex items-center justify-between text-xs font-mono-num text-[var(--text-muted)]">
                       <span>
                         Question {earIndex + 1} / {earQuestions.length}
                       </span>
                       <span>Score: {earScore}</span>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-4">
+                    <div className="theme-subtle flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4">
                       <div>
-                        <p className="font-display text-base font-bold text-[#FAF6EE]">
+                        <p className="font-display text-base font-bold text-[var(--text-primary)]">
                           {currentEarQuestion.prompt}
                         </p>
-                        <p className="text-xs text-[#8FA3C4] mt-0.5 capitalize">
+                        <p className="text-xs text-[var(--text-muted)] mt-0.5 capitalize">
                           {earCategory} · {earDifficulty} tier
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => playEarPrompt(currentEarQuestion)}
-                        className="tactile-btn inline-flex items-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-4 py-2.5 min-h-[44px] text-xs font-bold text-[#082F49]"
+                        className="tactile-btn theme-cta inline-flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-xs font-bold"
                       >
                         <Volume2 className="h-4 w-4" aria-hidden="true" />
                         <span>Play / Replay</span>
@@ -928,12 +929,12 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                             onClick={() => setEarSelectedId(opt.id)}
                             className={`tactile-btn rounded-xl border px-4 py-3.5 min-h-[48px] text-left text-sm font-semibold transition-colors ${
                               isRight
-                                ? 'border-[#34D399] bg-[#34D399]/15 text-[#FAF6EE]'
+                                ? 'border-[var(--semantic-success)] bg-[var(--semantic-success-soft)] text-[var(--text-primary)]'
                                 : isWrong
-                                ? 'border-[#FB7185] bg-[#FB7185]/15 text-[#FAF6EE]'
+                                ? 'border-[var(--semantic-danger)] bg-[var(--semantic-danger-soft)] text-[var(--text-primary)]'
                                 : selected
-                                ? 'border-[#22D3EE] bg-[#172544] text-[#22D3EE]'
-                                : 'border-[#FAF6EE]/12 bg-[#0D162B] text-[#FAF6EE] hover:border-[#22D3EE]/50'
+                                ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
+                                : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]/50'
                             }`}
                           >
                             {opt.label}
@@ -948,7 +949,7 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                           type="button"
                           disabled={!earSelectedId}
                           onClick={handleCheckEar}
-                          className="tactile-btn rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-6 py-2.5 min-h-[44px] text-sm font-bold text-[#082F49] disabled:opacity-40"
+                          className="tactile-btn theme-cta rounded-xl px-6 py-2.5 min-h-[44px] text-sm font-bold disabled:opacity-40"
                         >
                           Check answer
                         </button>
@@ -958,21 +959,21 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                         <div
                           className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
                             earChecked === 'correct'
-                              ? 'border-[#34D399]/40 bg-[#34D399]/10'
-                              : 'border-[#FB7185]/40 bg-[#FB7185]/10'
+                              ? 'border-[var(--semantic-success)]/45 bg-[var(--semantic-success-soft)]'
+                              : 'border-[var(--semantic-danger)]/45 bg-[var(--semantic-danger-soft)]'
                           }`}
                         >
                           <div className="flex items-start gap-2.5">
                             {earChecked === 'correct' ? (
-                              <CheckCircle2 className="h-5 w-5 text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
+                              <CheckCircle2 className="h-5 w-5 text-[var(--semantic-success)] shrink-0 mt-0.5" aria-hidden="true" />
                             ) : (
-                              <XCircle className="h-5 w-5 text-[#FB7185] shrink-0 mt-0.5" aria-hidden="true" />
+                              <XCircle className="h-5 w-5 text-[var(--semantic-danger)] shrink-0 mt-0.5" aria-hidden="true" />
                             )}
                             <div>
-                              <p className="font-display text-sm font-bold text-[#FAF6EE]">
+                              <p className="font-display text-sm font-bold text-[var(--text-primary)]">
                                 {earChecked === 'correct' ? 'Correct ear!' : 'Not quite'}
                               </p>
-                              <p className="text-xs text-[#C5D1E4] mt-0.5">
+                              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                                 {currentEarQuestion.explanation}
                               </p>
                             </div>
@@ -980,7 +981,7 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                           <button
                             type="button"
                             onClick={handleNextEar}
-                            className="tactile-btn rounded-xl bg-[#FAF6EE] px-4 py-2 min-h-[40px] text-xs font-bold text-[#0A1120]"
+                            className="tactile-btn theme-cta rounded-xl px-4 py-2 min-h-[40px] text-xs font-bold"
                           >
                             {earIndex + 1 < earQuestions.length ? 'Next question' : 'Finish round'}
                           </button>
@@ -1002,13 +1003,13 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
           {/* TAB 4: CHORD PROGRESSION PLAYGROUND */}
           {subTab === 'progressions' && (
             <div className="space-y-5">
-              <div className="rounded-2xl border border-[#FAF6EE]/12 bg-[#111B33] p-5 sm:p-6 space-y-5">
+              <div className="theme-surface rounded-2xl border p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <h2 className="font-display text-lg font-bold text-[#FAF6EE]">
+                    <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
                       Chord Progression Playground
                     </h2>
-                    <p className="text-xs text-[#8FA3C4]">
+                    <p className="text-xs text-[var(--text-muted)]">
                       Pick a key, load a classic progression or tap any slot to swap diatonic chords.
                     </p>
                   </div>
@@ -1018,7 +1019,7 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                       <button
                         type="button"
                         onClick={stopProgressionPlayback}
-                        className="tactile-btn inline-flex items-center gap-1.5 rounded-xl bg-[#FB7185] px-4 py-2.5 min-h-[42px] text-xs font-bold text-[#4C0519]"
+                        className="tactile-btn inline-flex items-center gap-1.5 rounded-xl bg-[var(--semantic-danger)] px-4 py-2.5 min-h-[42px] text-xs font-bold text-white"
                       >
                         <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                         <span>Stop</span>
@@ -1027,7 +1028,7 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                       <button
                         type="button"
                         onClick={playFullProgression}
-                        className="tactile-btn inline-flex items-center gap-1.5 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-4 py-2.5 min-h-[42px] text-xs font-bold text-[#082F49]"
+                        className="tactile-btn theme-cta inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 min-h-[42px] text-xs font-bold"
                       >
                         <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                         <span>Play 4-bar progression</span>
@@ -1046,8 +1047,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                         onClick={() => setProgRootIdx(idx)}
                         className={`tactile-btn rounded-lg border px-2.5 py-1.5 min-h-[36px] font-mono-num text-xs font-semibold ${
                           progRootIdx === idx
-                            ? 'border-[#22D3EE] bg-[#172544] text-[#22D3EE]'
-                            : 'border-[#FAF6EE]/10 bg-[#0D162B] text-[#C5D1E4]'
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
                         }`}
                       >
                         {r.label.split(' ')[0]}
@@ -1055,7 +1056,7 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                     ))}
                   </div>
 
-                  <div className="inline-flex rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-1">
+                  <div className="theme-subtle inline-flex rounded-xl border p-1">
                     {(['major', 'minor'] as const).map((m) => (
                       <button
                         key={m}
@@ -1063,8 +1064,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                         onClick={() => setProgMode(m)}
                         className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize ${
                           progMode === m
-                            ? 'bg-[#22D3EE] text-[#082F49]'
-                            : 'text-[#C5D1E4] hover:text-[#FAF6EE]'
+                            ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         {m} Key
@@ -1084,7 +1085,7 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                         setProgDegrees([...preset.degrees]);
                         setActiveSlot(0);
                       }}
-                      className="tactile-btn rounded-lg border border-[#FAF6EE]/12 bg-[#0D162B] px-3 py-2 text-xs text-[#C5D1E4] hover:border-[#22D3EE]/50 hover:text-[#FAF6EE]"
+                      className="tactile-btn rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/50 hover:text-[var(--text-primary)]"
                     >
                       {preset.name}
                     </button>
@@ -1107,20 +1108,20 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                         }}
                         className={`tactile-btn rounded-xl border p-4 text-left transition-colors ${
                           isPlaying
-                            ? 'border-[#34D399] bg-[#34D399]/15'
+                            ? 'border-[var(--semantic-success)] bg-[var(--semantic-success-soft)]'
                             : isSelected
-                            ? 'border-[#22D3EE] bg-[#172544]'
-                            : 'border-[#FAF6EE]/12 bg-[#0D162B] hover:border-[#22D3EE]/40'
+                            ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)]'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--accent-primary)]/45'
                         }`}
                       >
-                        <div className="flex items-center justify-between text-[11px] font-mono-num text-[#8FA3C4]">
+                        <div className="flex items-center justify-between text-[11px] font-mono-num text-[var(--text-muted)]">
                           <span>Bar {slotIdx + 1}</span>
-                          <span className="text-[#A78BFA]">{chord.roman}</span>
+                          <span className="text-[var(--accent-secondary)] font-semibold">{chord.roman}</span>
                         </div>
-                        <p className="mt-1 font-display text-xl font-bold text-[#FAF6EE]">
+                        <p className="mt-1 font-display text-xl font-bold text-[var(--text-primary)]">
                           {chord.symbol}
                         </p>
-                        <p className="text-[11px] text-[#8FA3C4]">{chord.functionLabel}</p>
+                        <p className="text-[11px] text-[var(--text-muted)]">{chord.functionLabel}</p>
                       </button>
                     );
                   })}
@@ -1128,9 +1129,9 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
 
                 {/* Diatonic Chord Palette for Active Slot */}
                 <div className="space-y-2">
-                  <p className="text-xs text-[#8FA3C4]">
+                  <p className="text-xs text-[var(--text-muted)]">
                     Swap Bar {activeSlot + 1} with any diatonic chord in{' '}
-                    <strong className="text-[#FAF6EE]">
+                    <strong className="text-[var(--text-primary)]">
                       {progRoot.label.split(' ')[0]} {progMode}
                     </strong>
                     :
@@ -1150,11 +1151,11 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                           }}
                           className={`tactile-btn rounded-lg border py-2.5 px-2 text-center transition-colors ${
                             isCurrent
-                              ? 'border-[#22D3EE] bg-[#172544] text-[#22D3EE]'
-                              : 'border-[#FAF6EE]/10 bg-[#0D162B] text-[#FAF6EE] hover:border-[#22D3EE]/50'
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                              : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]/50'
                           }`}
                         >
-                          <span className="block font-mono-num text-[11px] text-[#A78BFA]">
+                          <span className="block font-mono-num text-[11px] text-[var(--accent-secondary)]">
                             {chord.roman}
                           </span>
                           <span className="block font-display text-sm font-bold">{chord.symbol}</span>
@@ -1176,16 +1177,16 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
           {/* TAB 5: CHORD & SCALE EXPLORER */}
           {subTab === 'explorer' && (
             <div className="space-y-5">
-              <div className="rounded-2xl border border-[#FAF6EE]/12 bg-[#111B33] p-5 sm:p-6 space-y-5">
+              <div className="theme-surface rounded-2xl border p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-2 rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-1">
+                  <div className="theme-subtle flex items-center gap-2 rounded-xl border p-1">
                     <button
                       type="button"
                       onClick={() => setExplorerMode('chord')}
                       className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                         explorerMode === 'chord'
-                          ? 'bg-[#22D3EE] text-[#082F49]'
-                          : 'text-[#C5D1E4] hover:text-[#FAF6EE]'
+                          ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       Chords
@@ -1195,8 +1196,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                       onClick={() => setExplorerMode('scale')}
                       className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                         explorerMode === 'scale'
-                          ? 'bg-[#22D3EE] text-[#082F49]'
-                          : 'text-[#C5D1E4] hover:text-[#FAF6EE]'
+                          ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       Scales & Modes
@@ -1207,21 +1208,20 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                     type="button"
                     onClick={() => {
                       if (explorerMode === 'chord') {
-                        audioEngine.playChord(explorerMidis, 1.3, 45);
+                        audioEngine.playChord(explorerMidis, 1.4, 45);
                       } else {
-                        audioEngine.playSequence(explorerMidis, 280, 0.55);
+                        audioEngine.playSequence(explorerMidis, 280, 0.65);
                       }
                     }}
-                    className="tactile-btn inline-flex items-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-4 py-2 min-h-[40px] text-xs font-bold text-[#082F49] hover:bg-[#38E2FB] whitespace-nowrap shrink-0"
+                    className="tactile-btn theme-cta inline-flex items-center gap-2 rounded-xl px-4 py-2 min-h-[40px] text-xs font-bold whitespace-nowrap shrink-0"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                     <span>{explorerMode === 'chord' ? 'Hear chord' : 'Hear scale'}</span>
                   </button>
                 </div>
 
-                {/* Root selector */}
                 <div>
-                  <p className="text-xs font-medium text-[#8FA3C4] mb-2">Root Note</p>
+                  <p className="text-xs font-medium text-[var(--text-muted)] mb-2">Root Note</p>
                   <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-1.5">
                     {ROOT_OPTIONS.map((r, idx) => (
                       <button
@@ -1230,8 +1230,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                         onClick={() => setRootIndex(idx)}
                         className={`tactile-btn rounded-lg border py-2 px-1 text-xs font-semibold font-mono-num transition-colors ${
                           rootIndex === idx
-                            ? 'border-[#22D3EE] bg-[#172544] text-[#22D3EE]'
-                            : 'border-[#FAF6EE]/10 bg-[#0D162B] text-[#C5D1E4] hover:border-[#FAF6EE]/25'
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                         }`}
                       >
                         {r.label.split(' ')[0]}
@@ -1240,9 +1240,8 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                   </div>
                 </div>
 
-                {/* Quality selector */}
                 <div>
-                  <p className="text-xs font-medium text-[#8FA3C4] mb-2">
+                  <p className="text-xs font-medium text-[var(--text-muted)] mb-2">
                     {explorerMode === 'chord' ? 'Chord Quality' : 'Scale / Mode'}
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -1256,12 +1255,12 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                               const midis = c.intervals
                                 .map((iv) => selectedRoot.midiBase + iv)
                                 .filter((m) => m <= 72);
-                              audioEngine.playChord(midis, 1.1, 40);
+                              audioEngine.playChord(midis, 1.2, 40);
                             }}
                             className={`tactile-btn rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                               selectedChordId === c.id
-                                ? 'border-[#22D3EE] bg-[#172544] text-[#FAF6EE]'
-                                : 'border-[#FAF6EE]/10 bg-[#0D162B] text-[#C5D1E4] hover:border-[#FAF6EE]/25'
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] font-semibold'
+                                : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                             }`}
                           >
                             {c.name}
@@ -1276,12 +1275,12 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                               const midis = s.intervals
                                 .map((iv) => selectedRoot.midiBase + iv)
                                 .filter((m) => m <= 72);
-                              audioEngine.playSequence(midis, 240, 0.45);
+                              audioEngine.playSequence(midis, 240, 0.55);
                             }}
                             className={`tactile-btn rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                               selectedScaleId === s.id
-                                ? 'border-[#22D3EE] bg-[#172544] text-[#FAF6EE]'
-                                : 'border-[#FAF6EE]/10 bg-[#0D162B] text-[#C5D1E4] hover:border-[#FAF6EE]/25'
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] font-semibold'
+                                : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                             }`}
                           >
                             {s.name}
@@ -1290,20 +1289,19 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                   </div>
                 </div>
 
-                {/* Live description */}
-                <div className="rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="theme-subtle rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h3 className="font-display text-base font-bold text-[#FAF6EE]">
+                    <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
                       {selectedRoot.label.split(' ')[0]}{' '}
                       {explorerMode === 'chord' ? selectedChord.name : selectedScale.name}
                     </h3>
-                    <p className="text-xs text-[#C5D1E4] mt-0.5">
+                    <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                       {explorerMode === 'chord'
                         ? selectedChord.description
                         : `${selectedScale.description} Formula: ${selectedScale.formula}`}
                     </p>
                   </div>
-                  <p className="font-mono-num text-xs font-semibold text-[#22D3EE] shrink-0">
+                  <p className="font-mono-num text-xs font-semibold text-[var(--accent-primary)] shrink-0">
                     {explorerMidis.map((m) => midiToPitchClass(m, selectedRoot.preferFlat)).join(' · ')}
                   </p>
                 </div>
@@ -1320,9 +1318,9 @@ export const PracticeSandbox: React.FC<PracticeSandboxProps> = ({
                   showNoteNames
                   onPlayNotes={() => {
                     if (explorerMode === 'chord') {
-                      audioEngine.playChord(explorerMidis, 1.3, 45);
+                      audioEngine.playChord(explorerMidis, 1.4, 45);
                     } else {
-                      audioEngine.playSequence(explorerMidis, 280, 0.55);
+                      audioEngine.playSequence(explorerMidis, 280, 0.65);
                     }
                   }}
                 />

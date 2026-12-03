@@ -59,23 +59,25 @@ export const RhythmVisualizer: React.FC<RhythmVisualizerProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-4">
+    <div className="theme-subtle rounded-xl border p-4">
       <div className="flex items-center justify-between gap-4 mb-4">
         <div className="flex items-center gap-3">
-          <div className="flex flex-col items-center justify-center rounded-lg border border-[#FAF6EE]/15 bg-[#172544] px-2.5 py-1 font-mono-num text-sm font-semibold leading-tight text-[#FAF6EE]">
+          <div className="theme-surface flex flex-col items-center justify-center rounded-lg border px-2.5 py-1 font-mono-num text-sm font-semibold leading-tight text-[var(--text-primary)]">
             <span>{timeSignature[0]}</span>
-            <span className="border-t border-[#FAF6EE]/20 w-full text-center">{timeSignature[1]}</span>
+            <span className="border-t border-[var(--border-strong)] w-full text-center">
+              {timeSignature[1]}
+            </span>
           </div>
           <div>
-            <p className="text-sm font-medium text-[#FAF6EE]">Measure Pulse</p>
-            <p className="font-mono-num text-xs text-[#8FA3C4]">{bpm} BPM</p>
+            <p className="text-sm font-medium text-[var(--text-primary)]">Measure Pulse</p>
+            <p className="font-mono-num text-xs text-[var(--text-muted)]">{bpm} BPM</p>
           </div>
         </div>
 
         <button
           type="button"
           onClick={handleTogglePlay}
-          className="tactile-btn inline-flex items-center gap-2 rounded-lg bg-[#22D3EE] px-3.5 py-2 text-xs font-semibold text-[#082F49] hover:bg-[#38E2FB] whitespace-nowrap shrink-0"
+          className="tactile-btn theme-cta inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0"
         >
           {isPlaying ? (
             <>
@@ -91,7 +93,10 @@ export const RhythmVisualizer: React.FC<RhythmVisualizerProps> = ({
         </button>
       </div>
 
-      <div className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${beats.length}, minmax(0, 1fr))` }}>
+      <div
+        className="grid gap-2.5"
+        style={{ gridTemplateColumns: `repeat(${beats.length}, minmax(0, 1fr))` }}
+      >
         {beats.map((beat, idx) => {
           const isNow = activeBeatIdx === idx;
           return (
@@ -108,10 +113,10 @@ export const RhythmVisualizer: React.FC<RhythmVisualizerProps> = ({
               }}
               className={`tactile-btn flex flex-col items-center justify-center rounded-lg border py-3 px-2 transition-colors ${
                 isNow
-                  ? 'border-[#22D3EE] bg-[#22D3EE]/20 text-[#FAF6EE]'
+                  ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--text-primary)]'
                   : beat.active
-                  ? 'border-[#FAF6EE]/15 bg-[#172544] text-[#FAF6EE] hover:border-[#22D3EE]/40'
-                  : 'border-dashed border-[#FAF6EE]/12 bg-[#0A1120] text-[#8FA3C4]'
+                  ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]/50'
+                  : 'border-dashed border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
               }`}
             >
               <span className="font-mono-num text-base font-bold">{beat.label}</span>

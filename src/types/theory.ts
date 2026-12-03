@@ -113,7 +113,10 @@ export interface BadgeDefinition {
   category?: 'milestone' | 'unit' | 'streak' | 'mastery';
 }
 
+export type ThemePreference = 'light' | 'dark' | 'system';
+
 export interface AppSettings {
+  theme: ThemePreference;
   pianoAudioEnabled: boolean;
   sfxEnabled: boolean;
   reducedMotion: boolean;

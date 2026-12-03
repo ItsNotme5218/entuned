@@ -45,7 +45,7 @@ interface LessonRunnerProps {
   dailyMixItems?: DailyMixItem[];
   onRecordMistake: (exercise: Exercise) => void;
   onAnswerEvaluated?: (exercise: Exercise, unitId: string, isCorrect: boolean) => void;
-  onLoseHeart: () => number; // returns updated hearts
+  onLoseHeart: () => number;
   onStartRefillFromOutOfHearts: () => void;
   onCompleteSession: (result: {
     nodeId: string;
@@ -73,7 +73,6 @@ function useAnimatedCounter(target: number, enabled: boolean, durationMs = 650):
     const step = (now: number) => {
       const elapsed = now - start;
       const t = Math.min(1, elapsed / durationMs);
-      // Ease out cubic
       const eased = 1 - Math.pow(1 - t, 3);
       setValue(Math.round(target * eased));
       if (t < 1) {
@@ -149,7 +148,6 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
   const [outOfHearts, setOutOfHearts] = useState(false);
   const [summary, setSummary] = useState<Omit<SessionCompletionOutcome, 'nextProgress'> | null>(null);
 
-  // Reset local step state when switching node/mode
   useEffect(() => {
     setStepIdx(0);
     setSelectedOptionId(null);
@@ -339,7 +337,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
     } else if (fb.demoKind === 'sequence') {
       audioEngine.playSequence(fb.demoMidis, 340, 0.65);
     } else {
-      audioEngine.playNote(fb.demoMidis[0], 1.0, 0.36);
+      audioEngine.playNote(fb.demoMidis[0], 1.0, 0.72);
     }
   };
 
@@ -363,31 +361,30 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
         className="mx-auto max-w-2xl py-6 sm:py-8"
       >
-        <div className="rounded-2xl border border-[#FAF6EE]/12 bg-[#111B33] p-6 sm:p-9 text-center space-y-6">
-          {/* Icon / Unit Trophy Celebration */}
+        <div className="theme-surface rounded-2xl border p-6 sm:p-9 text-center space-y-6">
           <motion.div
             initial={{ scale: 0.72, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 360, damping: 20, delay: 0.06 }}
             className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border ${
               summary.unitJustCompletedNumber
-                ? 'border-[#FBBF24]/50 bg-[#F59E0B]/15'
+                ? 'border-[var(--semantic-warn)]/50 bg-[var(--semantic-warn-soft)]'
                 : summary.passed
-                ? 'border-[#22D3EE]/35 bg-[#172544]'
-                : 'border-[#FBBF24]/35 bg-[#172544]'
+                ? 'border-[var(--accent-primary)]/40 bg-[var(--bg-elevated)]'
+                : 'border-[var(--semantic-warn)]/40 bg-[var(--bg-elevated)]'
             }`}
           >
             {summary.unitJustCompletedNumber ? (
-              <Trophy className="h-8 w-8 text-[#FBBF24]" aria-hidden="true" />
+              <Trophy className="h-8 w-8 text-[var(--semantic-warn)]" aria-hidden="true" />
             ) : summary.passed ? (
-              <Award className="h-8 w-8 text-[#22D3EE]" aria-hidden="true" />
+              <Award className="h-8 w-8 text-[var(--accent-primary)]" aria-hidden="true" />
             ) : (
-              <RotateCcw className="h-8 w-8 text-[#FBBF24]" aria-hidden="true" />
+              <RotateCcw className="h-8 w-8 text-[var(--semantic-warn)]" aria-hidden="true" />
             )}
           </motion.div>
 
           <div className="space-y-2">
-            <p className="text-xs font-mono-num text-[#8FA3C4]">
+            <p className="text-xs font-mono-num text-[var(--text-muted)]">
               {mode === 'refill'
                 ? 'Practice Refill Complete'
                 : mode === 'daily_mix'
@@ -400,7 +397,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                   : 'Lesson Needs Review'
                 : 'Check-In Results'}
             </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#FAF6EE]">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
               {summary.unitJustCompletedNumber
                 ? `Unit ${summary.unitJustCompletedNumber} Complete!`
                 : mode === 'refill'
@@ -417,7 +414,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 ? 'Strong work'
                 : 'Quick review scheduled'}
             </h2>
-            <p className="text-sm sm:text-base text-[#C5D1E4] max-w-md mx-auto">
+            <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-md mx-auto">
               {summary.unitJustCompletedTitle
                 ? `You mastered "${summary.unitJustCompletedTitle}" and unlocked the next chapter.`
                 : mode === 'refill'
@@ -430,56 +427,62 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
 
           {/* Core Stats with Animated XP Counter */}
           <div className="grid grid-cols-2 gap-3 max-w-sm mx-auto">
-            <div className="rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-4">
-              <p className="text-xs text-[#8FA3C4]">Accuracy</p>
-              <p className="mt-1 font-mono-num text-xl font-bold text-[#FAF6EE]">
+            <div className="theme-subtle rounded-xl border p-4">
+              <p className="text-xs text-[var(--text-muted)]">Accuracy</p>
+              <p className="mt-1 font-mono-num text-xl font-bold text-[var(--text-primary)]">
                 {correctCount}/{totalQ}
-                <span className="ml-1.5 text-sm font-medium text-[#8FA3C4]">
+                <span className="ml-1.5 text-sm font-medium text-[var(--text-muted)]">
                   ({accuracyPct}%)
                 </span>
               </p>
               {summary.isPerfectScore ? (
-                <p className="mt-0.5 text-[11px] font-semibold text-[#34D399]">Perfect 100%</p>
+                <p className="mt-0.5 text-[11px] font-semibold text-[var(--semantic-success)]">
+                  Perfect 100%
+                </p>
               ) : summary.isNewPersonalBest ? (
-                <p className="mt-0.5 text-[11px] font-semibold text-[#22D3EE]">Personal best</p>
+                <p className="mt-0.5 text-[11px] font-semibold text-[var(--accent-primary)]">
+                  Personal best
+                </p>
               ) : null}
             </div>
-            <div className="rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-4">
-              <p className="text-xs text-[#8FA3C4]">XP Earned</p>
-              <p className="mt-1 font-mono-num text-xl font-bold text-[#22D3EE]">
+            <div className="theme-subtle rounded-xl border p-4">
+              <p className="text-xs text-[var(--text-muted)]">XP Earned</p>
+              <p className="mt-1 font-mono-num text-xl font-bold text-[var(--accent-primary)]">
                 +{animatedXp} XP
               </p>
               {mode === 'curriculum' && node.kind === 'lesson' && !summary.passed && (
-                <p className="mt-0.5 font-mono-num text-[11px] text-[#8FA3C4]">
+                <p className="mt-0.5 font-mono-num text-[11px] text-[var(--text-muted)]">
                   of {node.xpReward} XP max
                 </p>
               )}
             </div>
           </div>
 
-          {/* Unlocked Next Lesson Callout */}
           {summary.unlockedNodeTitle && (
             <motion.div
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.22, delay: 0.08 }}
-              className="rounded-xl border border-[#22D3EE]/35 bg-[#22D3EE]/10 px-4 py-3 flex items-center justify-center gap-2.5 max-w-md mx-auto"
+              className="rounded-xl border border-[var(--accent-primary)]/35 bg-[var(--accent-primary-soft)] px-4 py-3 flex items-center justify-center gap-2.5 max-w-md mx-auto"
             >
-              <Sparkles className="h-4 w-4 text-[#22D3EE] shrink-0" aria-hidden="true" />
-              <p className="text-sm text-[#FAF6EE]">
-                Unlocked next: <strong className="text-[#22D3EE]">{summary.unlockedNodeTitle}</strong>
+              <Sparkles className="h-4 w-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+              <p className="text-sm text-[var(--text-primary)]">
+                Unlocked next:{' '}
+                <strong className="text-[var(--accent-primary)]">{summary.unlockedNodeTitle}</strong>
               </p>
             </motion.div>
           )}
 
-          {/* Concepts Practiced Summary */}
           {sessionConceptsSummary.length > 0 && (
-            <div className="rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] p-4 text-left max-w-md mx-auto space-y-2">
-              <p className="text-xs font-semibold text-[#8FA3C4]">Concepts practiced</p>
-              <ul className="space-y-1 text-xs text-[#C5D1E4]">
+            <div className="theme-subtle rounded-xl border p-4 text-left max-w-md mx-auto space-y-2">
+              <p className="text-xs font-semibold text-[var(--text-muted)]">Concepts practiced</p>
+              <ul className="space-y-1 text-xs text-[var(--text-secondary)]">
                 {sessionConceptsSummary.map((tag) => (
                   <li key={tag} className="flex items-center gap-2">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#34D399] shrink-0" aria-hidden="true" />
+                    <CheckCircle2
+                      className="h-3.5 w-3.5 text-[var(--semantic-success)] shrink-0"
+                      aria-hidden="true"
+                    />
                     <span>{tag}</span>
                   </li>
                 ))}
@@ -487,38 +490,37 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             </div>
           )}
 
-          {/* Streak Celebration */}
           {summary.streakJustLit && (
             <motion.div
               initial={{ opacity: 0, y: 8, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ duration: 0.25, delay: 0.12 }}
-              className="rounded-xl border border-[#FBBF24]/35 bg-[#F59E0B]/10 px-4 py-3 flex items-center justify-center gap-3 max-w-sm mx-auto"
+              className="rounded-xl border border-[var(--semantic-warn)]/40 bg-[var(--semantic-warn-soft)] px-4 py-3 flex items-center justify-center gap-3 max-w-sm mx-auto"
             >
               <StreakFlame lit justLit size="md" />
               <div className="text-left">
-                <p className="font-display text-sm font-bold text-[#FDE68A]">
+                <p className="font-display text-sm font-bold text-[var(--semantic-warn)]">
                   {summary.newStreakDays === 1 ? 'Streak started!' : 'Streak extended!'}
                 </p>
-                <p className="font-mono-num text-xs text-[#FAF6EE]">
+                <p className="font-mono-num text-xs text-[var(--text-primary)]">
                   {summary.newStreakDays} {summary.newStreakDays === 1 ? 'day' : 'days'} active
                 </p>
               </div>
             </motion.div>
           )}
 
-          {/* Milestone Badges Unlocked */}
           {summary.newlyEarnedBadgeIds.length > 0 && (
-            <div className="rounded-xl border border-[#A78BFA]/35 bg-[#A78BFA]/10 p-4 text-left max-w-md mx-auto space-y-1.5">
-              <p className="text-xs font-semibold text-[#A78BFA]">
+            <div className="rounded-xl border border-[var(--accent-secondary)]/35 bg-[var(--accent-secondary-soft)] p-4 text-left max-w-md mx-auto space-y-1.5">
+              <p className="text-xs font-semibold text-[var(--accent-secondary)]">
                 {summary.newlyEarnedBadgeIds.length === 1 ? 'Milestone Unlocked' : 'Milestones Unlocked'}
               </p>
               {summary.newlyEarnedBadgeIds.map((bId) => {
                 const badge = BADGES.find((b) => b.id === bId);
                 if (!badge) return null;
                 return (
-                  <p key={bId} className="text-sm font-medium text-[#FAF6EE]">
-                    {badge.title} — <span className="text-[#C5D1E4] font-normal">{badge.description}</span>
+                  <p key={bId} className="text-sm font-medium text-[var(--text-primary)]">
+                    {badge.title} —{' '}
+                    <span className="text-[var(--text-secondary)] font-normal">{badge.description}</span>
                   </p>
                 );
               })}
@@ -532,7 +534,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 <button
                   type="button"
                   onClick={handleRetryLesson}
-                  className="tactile-btn inline-flex items-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-6 py-3 min-h-[44px] text-sm font-bold text-[#082F49] hover:bg-[#38E2FB] whitespace-nowrap shrink-0"
+                  className="tactile-btn theme-cta inline-flex items-center gap-2 rounded-xl px-6 py-3 min-h-[44px] text-sm font-bold whitespace-nowrap shrink-0"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   <span>{progress.hearts <= 0 ? 'Refill hearts to retry' : 'Retry lesson'}</span>
@@ -540,7 +542,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 <button
                   type="button"
                   onClick={onExit}
-                  className="tactile-btn inline-flex items-center gap-2 rounded-xl border border-[#FAF6EE]/12 bg-[#172544] px-6 py-3 min-h-[44px] text-sm font-semibold text-[#C5D1E4] hover:text-[#FAF6EE] whitespace-nowrap shrink-0"
+                  className="tactile-btn theme-elevated inline-flex items-center gap-2 rounded-xl border px-6 py-3 min-h-[44px] text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
                 >
                   <span>Return to Roadmap</span>
                 </button>
@@ -550,7 +552,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 <button
                   type="button"
                   onClick={onOpenNextNode}
-                  className="tactile-btn inline-flex items-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-7 py-3 min-h-[44px] text-sm font-bold text-[#082F49] hover:bg-[#38E2FB] whitespace-nowrap shrink-0"
+                  className="tactile-btn theme-cta inline-flex items-center gap-2 rounded-xl px-7 py-3 min-h-[44px] text-sm font-bold whitespace-nowrap shrink-0"
                 >
                   <span>Continue to next lesson</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -558,7 +560,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 <button
                   type="button"
                   onClick={onExit}
-                  className="tactile-btn inline-flex items-center gap-2 rounded-xl border border-[#FAF6EE]/12 bg-[#172544] px-6 py-3 min-h-[44px] text-sm font-semibold text-[#C5D1E4] hover:text-[#FAF6EE] whitespace-nowrap shrink-0"
+                  className="tactile-btn theme-elevated inline-flex items-center gap-2 rounded-xl border px-6 py-3 min-h-[44px] text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
                 >
                   <span>Return to Roadmap</span>
                 </button>
@@ -567,7 +569,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               <button
                 type="button"
                 onClick={onExit}
-                className="tactile-btn inline-flex items-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-7 py-3 min-h-[44px] text-sm font-bold text-[#082F49] hover:bg-[#38E2FB] whitespace-nowrap shrink-0"
+                className="tactile-btn theme-cta inline-flex items-center gap-2 rounded-xl px-7 py-3 min-h-[44px] text-sm font-bold whitespace-nowrap shrink-0"
               >
                 <span>Back to Dashboard</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -596,7 +598,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
           type="button"
           onClick={onExit}
           aria-label="Exit session"
-          className="tactile-btn flex h-11 w-11 items-center justify-center rounded-xl border border-[#FAF6EE]/12 bg-[#111B33] text-[#C5D1E4] hover:text-[#FAF6EE] shrink-0"
+          className="tactile-btn theme-surface flex h-11 w-11 items-center justify-center rounded-xl border text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -605,7 +607,8 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
           <AnimatedProgressBar
             percent={progressPct}
             heightClass="h-3"
-            trackClass="bg-[#111B33] border border-[#FAF6EE]/10"
+            colorClass="bg-[var(--accent-primary)]"
+            trackClass="bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
           />
         </div>
 
@@ -614,16 +617,16 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
           initial={{ scale: 1.15 }}
           animate={{ scale: 1 }}
           transition={{ type: 'spring', stiffness: 450, damping: 22 }}
-          className="flex items-center gap-1.5 rounded-xl border border-[#FAF6EE]/10 bg-[#111B33] px-3 py-2 font-mono-num text-sm font-bold text-[#FAF6EE] shrink-0"
+          className="theme-surface flex items-center gap-1.5 rounded-xl border px-3 py-2 font-mono-num text-sm font-bold text-[var(--text-primary)] shrink-0"
           aria-label={`${progress.hearts} of 5 hearts remaining`}
         >
-          <Heart className="h-4 w-4 text-[#FB7185] fill-[#FB7185]" aria-hidden="true" />
+          <Heart className="h-4 w-4 text-[var(--semantic-danger)] fill-[var(--semantic-danger)]" aria-hidden="true" />
           <span>{progress.hearts}</span>
         </motion.div>
       </div>
 
       {/* Header Label */}
-      <div className="flex items-center justify-between text-xs text-[#8FA3C4]">
+      <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
         <span>{headerTitle}</span>
         <span className="font-mono-num">
           Step {stepIdx + 1} / {Math.max(1, totalSteps)}
@@ -639,30 +642,29 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -12 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="rounded-2xl border border-[#FAF6EE]/12 bg-[#111B33] p-6 sm:p-8 space-y-6"
+            className="theme-surface rounded-2xl border p-6 sm:p-8 space-y-6"
           >
             <div className="space-y-2.5">
-              <p className="text-xs font-semibold text-[#22D3EE]">
+              <p className="text-xs font-semibold text-[var(--accent-primary)]">
                 {mode === 'daily_mix' ? 'Daily Mix Primer' : 'Concept'}
               </p>
-              <h2 className="font-display text-2xl font-bold text-[#FAF6EE]">
+              <h2 className="font-display text-2xl font-bold text-[var(--text-primary)]">
                 {currentConcept.title}
               </h2>
-              <p className="text-base text-[#C5D1E4] leading-relaxed">
+              <p className="text-base text-[var(--text-secondary)] leading-relaxed">
                 <TheoryGlossaryText text={currentConcept.body} />
               </p>
             </div>
 
-            {/* Interactive Concept Visual */}
             {currentConcept.visual?.kind === 'piano' && (
               <div className="space-y-3">
                 {currentConcept.visual.audioPrompt && (
                   <button
                     type="button"
                     onClick={() => audioEngine.playAudioPrompt(currentConcept.visual!.audioPrompt!)}
-                    className="tactile-btn inline-flex items-center gap-2 rounded-xl border border-[#FAF6EE]/12 bg-[#172544] px-4 py-2.5 min-h-[44px] text-xs font-semibold text-[#FAF6EE] hover:border-[#22D3EE]/50"
+                    className="tactile-btn theme-elevated inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 min-h-[44px] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
                   >
-                    <Volume2 className="h-4 w-4 text-[#22D3EE]" aria-hidden="true" />
+                    <Volume2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
                     <span>Play example</span>
                   </button>
                 )}
@@ -693,8 +695,8 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               <CircleOfFifthsSVG initialRoot={currentConcept.visual.circleHighlightRoot ?? 'C'} />
             )}
 
-            <div className="rounded-xl border border-[#FAF6EE]/10 bg-[#0D162B] px-4 py-3 text-sm text-[#FAF6EE]">
-              <span className="font-semibold text-[#22D3EE]">Key point: </span>
+            <div className="theme-subtle rounded-xl border px-4 py-3 text-sm text-[var(--text-primary)]">
+              <span className="font-semibold text-[var(--accent-primary)]">Key point: </span>
               {currentConcept.takeaway}
             </div>
 
@@ -702,7 +704,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               <button
                 type="button"
                 onClick={handleAdvance}
-                className="tactile-btn inline-flex items-center gap-2 rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-6 py-3 min-h-[44px] text-sm font-bold text-[#082F49] hover:bg-[#38E2FB] whitespace-nowrap shrink-0"
+                className="tactile-btn theme-cta inline-flex items-center gap-2 rounded-xl px-6 py-3 min-h-[44px] text-sm font-bold whitespace-nowrap shrink-0"
               >
                 <span>Continue</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -716,37 +718,35 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -12 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="rounded-2xl border border-[#FAF6EE]/12 bg-[#111B33] p-6 sm:p-8 space-y-6"
+            className="theme-surface rounded-2xl border p-6 sm:p-8 space-y-6"
           >
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-[#A78BFA]">
+              <p className="text-xs font-medium text-[var(--accent-secondary)]">
                 {currentExercise.conceptTag}
               </p>
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#FAF6EE]">
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
                 {currentExercise.prompt}
               </h2>
               {currentExercise.subtitle && (
-                <p className="text-sm text-[#8FA3C4]">
+                <p className="text-sm text-[var(--text-muted)]">
                   <TheoryGlossaryText text={currentExercise.subtitle} />
                 </p>
               )}
             </div>
 
-            {/* Optional Audio Prompt */}
             {currentExercise.audioPrompt && currentExercise.type !== 'rhythm_count' && (
               <div>
                 <button
                   type="button"
                   onClick={() => audioEngine.playAudioPrompt(currentExercise.audioPrompt!)}
-                  className="tactile-btn inline-flex items-center gap-2 rounded-xl border border-[#22D3EE]/35 bg-[#172544] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#FAF6EE] hover:border-[#22D3EE]"
+                  className="tactile-btn theme-elevated inline-flex items-center gap-2 rounded-xl border border-[var(--accent-primary)]/35 px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
                 >
-                  <Volume2 className="h-4 w-4 text-[#22D3EE]" aria-hidden="true" />
+                  <Volume2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
                   <span>Listen</span>
                 </button>
               </div>
             )}
 
-            {/* Exercise Type: Multiple Choice / Interval Match */}
             {(currentExercise.type === 'multiple_choice' ||
               currentExercise.type === 'interval_match') &&
               currentExercise.options && (
@@ -759,13 +759,13 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                       checkedStatus === 'incorrect' && isSelected && opt.id !== currentExercise.correctOptionId;
 
                     let style =
-                      'border-[#FAF6EE]/12 bg-[#0D162B] text-[#FAF6EE] hover:border-[#22D3EE]/50';
+                      'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]/60';
                     if (isRightOption) {
-                      style = 'border-[#34D399] bg-[#34D399]/15 text-[#FAF6EE]';
+                      style = 'border-[var(--semantic-success)] bg-[var(--semantic-success-soft)] text-[var(--text-primary)]';
                     } else if (isWrongSelected) {
-                      style = 'border-[#FB7185] bg-[#FB7185]/15 text-[#FAF6EE]';
+                      style = 'border-[var(--semantic-danger)] bg-[var(--semantic-danger-soft)] text-[var(--text-primary)]';
                     } else if (isSelected) {
-                      style = 'border-[#22D3EE] bg-[#172544] text-[#FAF6EE]';
+                      style = 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]';
                     }
 
                     return (
@@ -776,7 +776,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                         onClick={() => setSelectedOptionId(opt.id)}
                         className={`tactile-btn w-full text-left rounded-xl border px-4 py-3.5 min-h-[48px] flex items-center gap-3.5 transition-colors ${style}`}
                       >
-                        <span className="font-mono-num text-xs font-bold text-[#8FA3C4] w-5 shrink-0">
+                        <span className="font-mono-num text-xs font-bold text-[var(--text-muted)] w-5 shrink-0">
                           {idx + 1}
                         </span>
                         <span className="text-sm sm:text-base font-medium">{opt.label}</span>
@@ -786,7 +786,6 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 </div>
               )}
 
-            {/* Exercise Type: Rhythm Count */}
             {currentExercise.type === 'rhythm_count' && (
               <div className="space-y-4">
                 {currentExercise.rhythmBars && (
@@ -811,18 +810,18 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                         onClick={() => setSelectedOptionId(opt.id)}
                         className={`tactile-btn w-full text-left rounded-xl border px-4 py-3 min-h-[46px] flex items-center gap-3 transition-colors ${
                           isRight
-                            ? 'border-[#34D399] bg-[#34D399]/15'
+                            ? 'border-[var(--semantic-success)] bg-[var(--semantic-success-soft)]'
                             : isWrong
-                            ? 'border-[#FB7185] bg-[#FB7185]/15'
+                            ? 'border-[var(--semantic-danger)] bg-[var(--semantic-danger-soft)]'
                             : isSelected
-                            ? 'border-[#22D3EE] bg-[#172544]'
-                            : 'border-[#FAF6EE]/12 bg-[#0D162B] hover:border-[#22D3EE]/50'
+                            ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)]'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--accent-primary)]/60'
                         }`}
                       >
-                        <span className="font-mono-num text-xs font-bold text-[#8FA3C4]">
+                        <span className="font-mono-num text-xs font-bold text-[var(--text-muted)]">
                           {idx + 1}
                         </span>
-                        <span className="text-sm font-medium text-[#FAF6EE]">{opt.label}</span>
+                        <span className="text-sm font-medium text-[var(--text-primary)]">{opt.label}</span>
                       </button>
                     );
                   })}
@@ -830,7 +829,6 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               </div>
             )}
 
-            {/* Exercise Type: Staff Note Identification */}
             {currentExercise.type === 'staff_note' && currentExercise.targetStaffNote && (
               <div className="space-y-4">
                 <MusicStaffSVG
@@ -853,12 +851,12 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                         onClick={() => setSelectedStaffLetter(letter)}
                         className={`tactile-btn rounded-xl border py-3.5 min-h-[48px] font-display text-lg font-bold transition-colors ${
                           isRight
-                            ? 'border-[#34D399] bg-[#34D399]/15 text-[#FAF6EE]'
+                            ? 'border-[var(--semantic-success)] bg-[var(--semantic-success-soft)] text-[var(--text-primary)]'
                             : isWrong
-                            ? 'border-[#FB7185] bg-[#FB7185]/15 text-[#FAF6EE]'
+                            ? 'border-[var(--semantic-danger)] bg-[var(--semantic-danger-soft)] text-[var(--text-primary)]'
                             : isSelected
-                            ? 'border-[#22D3EE] bg-[#172544] text-[#22D3EE]'
-                            : 'border-[#FAF6EE]/12 bg-[#0D162B] text-[#FAF6EE] hover:border-[#22D3EE]/50'
+                            ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]/60'
                         }`}
                       >
                         {letter}
@@ -869,7 +867,6 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               </div>
             )}
 
-            {/* Exercise Type: Tap Piano Key */}
             {currentExercise.type === 'piano_key' && (
               <div className="space-y-3">
                 <InteractivePiano
@@ -891,16 +888,15 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                     setSelectedPianoMidi(key.midi);
                   }}
                 />
-                <p className="text-xs font-mono-num text-[#8FA3C4]">
+                <p className="text-xs font-mono-num text-[var(--text-muted)]">
                   Selected key:{' '}
-                  <span className="text-[#FAF6EE] font-semibold">
+                  <span className="text-[var(--text-primary)] font-semibold">
                     {selectedPianoMidi !== null ? midiToNoteName(selectedPianoMidi) : 'None yet'}
                   </span>
                 </p>
               </div>
             )}
 
-            {/* Exercise Type: Construct / Spell a Chord */}
             {currentExercise.type === 'chord_build' && (
               <div className="space-y-3">
                 <InteractivePiano
@@ -930,9 +926,9 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                   }}
                 />
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs font-mono-num text-[#8FA3C4]">
+                  <p className="text-xs font-mono-num text-[var(--text-muted)]">
                     Notes selected:{' '}
-                    <span className="text-[#FAF6EE] font-semibold">
+                    <span className="text-[var(--text-primary)] font-semibold">
                       {selectedChordMidis.length > 0
                         ? selectedChordMidis.map((m) => midiToPitchClass(m)).join(' · ')
                         : 'Tap keys to stack your chord'}
@@ -943,15 +939,15 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                       <button
                         type="button"
                         onClick={() => audioEngine.playChord(selectedChordMidis, 1.0, 35)}
-                        className="text-xs font-medium text-[#22D3EE] hover:underline py-1 px-2"
+                        className="text-xs font-medium text-[var(--accent-primary)] hover:underline py-1 px-2"
                       >
                         Hear chord
                       </button>
-                      <span className="text-[#8FA3C4]" aria-hidden="true">·</span>
+                      <span className="text-[var(--text-muted)]" aria-hidden="true">·</span>
                       <button
                         type="button"
                         onClick={() => setSelectedChordMidis([])}
-                        className="text-xs font-medium text-[#8FA3C4] hover:text-[#FAF6EE] py-1 px-2"
+                        className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] py-1 px-2"
                       >
                         Clear
                       </button>
@@ -968,7 +964,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                   type="button"
                   disabled={!canCheckExercise()}
                   onClick={handleCheck}
-                  className="tactile-btn rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-6 py-3 min-h-[44px] text-sm font-bold text-[#082F49] hover:bg-[#38E2FB] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                  className="tactile-btn theme-cta rounded-xl px-6 py-3 min-h-[44px] text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                 >
                   Check answer
                 </button>
@@ -978,18 +974,20 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                className="rounded-xl border border-[#34D399]/40 bg-[#34D399]/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="rounded-xl border border-[var(--semantic-success)]/45 bg-[var(--semantic-success-soft)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="flex items-start gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
+                  <CheckCircle2 className="h-5 w-5 text-[var(--semantic-success)] shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
-                    <p className="font-display text-sm font-bold text-[#FAF6EE]">
+                    <p className="font-display text-sm font-bold text-[var(--text-primary)]">
                       {feedbackDetail?.headline ?? 'Correct'}
                     </p>
                     {feedbackDetail?.whyRight ? (
-                      <p className="mt-0.5 text-sm text-[#C5D1E4]">{feedbackDetail.whyRight}</p>
+                      <p className="mt-0.5 text-sm text-[var(--text-secondary)]">{feedbackDetail.whyRight}</p>
                     ) : (
-                      <p className="mt-0.5 text-xs text-[#A7F3D0]">Keep that momentum going.</p>
+                      <p className="mt-0.5 text-xs text-[var(--semantic-success)] font-medium">
+                        Keep that momentum going.
+                      </p>
                     )}
                   </div>
                 </div>
@@ -997,30 +995,31 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 <button
                   type="button"
                   onClick={handleAdvance}
-                  className="tactile-btn inline-flex items-center justify-center gap-2 rounded-xl bg-[#34D399] border-b-2 border-[#059669] px-5 py-2.5 min-h-[44px] text-sm font-bold text-[#052E16] whitespace-nowrap shrink-0"
+                  className="tactile-btn inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--semantic-success)] px-5 py-2.5 min-h-[44px] text-sm font-bold text-white whitespace-nowrap shrink-0"
                 >
                   <span>{stepIdx + 1 < totalSteps ? 'Next' : 'Finish'}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </motion.div>
             ) : (
-              /* Phase 1 Rich Educational Feedback for Incorrect Answers */
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="rounded-xl border border-[#FB7185]/40 bg-[#1B1325]/90 p-5 space-y-4"
+                className="rounded-xl border border-[var(--semantic-danger)]/45 bg-[var(--semantic-danger-soft)] p-5 space-y-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <XCircle className="h-5 w-5 text-[#FB7185] shrink-0 mt-0.5" aria-hidden="true" />
+                    <XCircle className="h-5 w-5 text-[var(--semantic-danger)] shrink-0 mt-0.5" aria-hidden="true" />
                     <div>
-                      <p className="font-display text-base font-bold text-[#FAF6EE]">
+                      <p className="font-display text-base font-bold text-[var(--text-primary)]">
                         {feedbackDetail?.headline ?? 'Not quite'}
                       </p>
-                      <p className="mt-1 text-sm text-[#FAF6EE]">
-                        <span className="text-[#8FA3C4]">Correct answer: </span>
-                        <strong className="text-[#34D399]">{feedbackDetail?.correctAnswerLabel}</strong>
+                      <p className="mt-1 text-sm text-[var(--text-primary)]">
+                        <span className="text-[var(--text-muted)]">Correct answer: </span>
+                        <strong className="text-[var(--semantic-success)]">
+                          {feedbackDetail?.correctAnswerLabel}
+                        </strong>
                       </p>
                     </div>
                   </div>
@@ -1029,7 +1028,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                     <button
                       type="button"
                       onClick={() => playFeedbackDemo(feedbackDetail)}
-                      className="tactile-btn inline-flex items-center gap-1.5 rounded-lg border border-[#22D3EE]/35 bg-[#172544] px-3 py-2 min-h-[40px] text-xs font-semibold text-[#22D3EE] hover:border-[#22D3EE]"
+                      className="tactile-btn theme-surface inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-primary)]/40 px-3 py-2 min-h-[40px] text-xs font-semibold text-[var(--accent-primary)] hover:border-[var(--accent-primary)]"
                     >
                       <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Hear right answer</span>
@@ -1040,34 +1039,33 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 {feedbackDetail && (
                   <div className="space-y-3 text-sm">
                     {feedbackDetail.whyWrong && (
-                      <div className="rounded-lg border border-[#FB7185]/20 bg-[#0D162B]/80 px-3.5 py-2.5 text-[#FDE8EC]">
-                        <span className="font-semibold text-[#FB7185]">Why that missed: </span>
+                      <div className="theme-surface rounded-lg border border-[var(--semantic-danger)]/30 px-3.5 py-2.5 text-[var(--text-primary)]">
+                        <span className="font-semibold text-[var(--semantic-danger)]">Why that missed: </span>
                         {feedbackDetail.whyWrong}
                       </div>
                     )}
 
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-lg border border-[#FAF6EE]/10 bg-[#0D162B] p-3.5 space-y-1">
-                        <p className="text-xs font-semibold text-[#22D3EE]">Concept</p>
-                        <p className="text-xs text-[#C5D1E4] leading-relaxed">
+                      <div className="theme-surface rounded-lg border p-3.5 space-y-1">
+                        <p className="text-xs font-semibold text-[var(--accent-primary)]">Concept</p>
+                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                           <TheoryGlossaryText text={feedbackDetail.conceptExplanation} />
                         </p>
                       </div>
-                      <div className="rounded-lg border border-[#FAF6EE]/10 bg-[#0D162B] p-3.5 space-y-1">
-                        <p className="text-xs font-semibold text-[#A78BFA]">Example</p>
-                        <p className="text-xs text-[#C5D1E4] leading-relaxed">
+                      <div className="theme-surface rounded-lg border p-3.5 space-y-1">
+                        <p className="text-xs font-semibold text-[var(--accent-secondary)]">Example</p>
+                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                           {feedbackDetail.example}
                         </p>
                       </div>
                     </div>
 
-                    {/* Visual Piano Demonstration when relevant */}
                     {feedbackDetail.demoMidis &&
                       feedbackDetail.demoMidis.length > 0 &&
                       currentExercise.type !== 'piano_key' &&
                       currentExercise.type !== 'chord_build' && (
                         <div className="space-y-1.5">
-                          <p className="text-[11px] font-medium text-[#8FA3C4]">
+                          <p className="text-[11px] font-medium text-[var(--text-muted)]">
                             See it on the keyboard (tap any key to hear):
                           </p>
                           <InteractivePiano
@@ -1078,10 +1076,10 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                         </div>
                       )}
 
-                    <div className="rounded-lg border border-[#22D3EE]/25 bg-[#0A1120] px-3.5 py-2.5 flex items-start gap-2.5">
-                      <Lightbulb className="h-4 w-4 text-[#FBBF24] shrink-0 mt-0.5" aria-hidden="true" />
-                      <p className="text-xs text-[#FAF6EE]">
-                        <strong className="text-[#FBBF24]">Remember this: </strong>
+                    <div className="theme-surface rounded-lg border border-[var(--semantic-warn)]/35 px-3.5 py-2.5 flex items-start gap-2.5">
+                      <Lightbulb className="h-4 w-4 text-[var(--semantic-warn)] shrink-0 mt-0.5" aria-hidden="true" />
+                      <p className="text-xs text-[var(--text-primary)]">
+                        <strong className="text-[var(--semantic-warn)]">Remember this: </strong>
                         {feedbackDetail.takeaway}
                       </p>
                     </div>
@@ -1092,7 +1090,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                   <button
                     type="button"
                     onClick={handleAdvance}
-                    className="tactile-btn inline-flex items-center justify-center gap-2 rounded-xl bg-[#FAF6EE] border-b-2 border-[#CBD5E1] px-5 py-2.5 min-h-[44px] text-sm font-bold text-[#0A1120] whitespace-nowrap shrink-0"
+                    className="tactile-btn theme-cta inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 min-h-[44px] text-sm font-bold whitespace-nowrap shrink-0"
                   >
                     <span>{stepIdx + 1 < totalSteps ? 'Got it — Next' : 'See results'}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -1111,7 +1109,8 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#050914]/85 backdrop-blur-sm p-4"
+            style={{ backgroundColor: 'var(--overlay-scrim)' }}
+            className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm p-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="hearts-modal-title"
@@ -1121,16 +1120,16 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-md rounded-2xl border border-[#FAF6EE]/12 bg-[#111B33] p-6 text-center space-y-5 shadow-2xl"
+              className="theme-surface w-full max-w-md rounded-2xl border p-6 text-center space-y-5 shadow-2xl"
             >
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#FB7185]/15 border border-[#FB7185]/35">
-                <Heart className="h-6 w-6 text-[#FB7185]" aria-hidden="true" />
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--semantic-danger-soft)] border border-[var(--semantic-danger)]/35">
+                <Heart className="h-6 w-6 text-[var(--semantic-danger)]" aria-hidden="true" />
               </div>
               <div>
-                <h3 id="hearts-modal-title" className="font-display text-xl font-bold text-[#FAF6EE]">
+                <h3 id="hearts-modal-title" className="font-display text-xl font-bold text-[var(--text-primary)]">
                   Out of hearts
                 </h3>
-                <p className="mt-1.5 text-sm text-[#C5D1E4]">
+                <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
                   Run a quick 3-question practice drill to restore 2 hearts and keep going.
                 </p>
               </div>
@@ -1138,14 +1137,14 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 <button
                   type="button"
                   onClick={onStartRefillFromOutOfHearts}
-                  className="tactile-btn w-full rounded-xl bg-[#22D3EE] border-b-2 border-[#0891B2] px-5 py-3 min-h-[44px] text-sm font-bold text-[#082F49] hover:bg-[#38E2FB]"
+                  className="tactile-btn theme-cta w-full rounded-xl px-5 py-3 min-h-[44px] text-sm font-bold"
                 >
                   Practice to refill (+2 hearts)
                 </button>
                 <button
                   type="button"
                   onClick={onExit}
-                  className="tactile-btn w-full rounded-xl border border-[#FAF6EE]/12 bg-[#172544] px-5 py-2.5 min-h-[44px] text-sm font-medium text-[#C5D1E4] hover:text-[#FAF6EE]"
+                  className="tactile-btn theme-elevated w-full rounded-xl border px-5 py-2.5 min-h-[44px] text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Return to roadmap
                 </button>
