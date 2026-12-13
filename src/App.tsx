@@ -16,10 +16,14 @@ import {
   applyOnboardingSelection,
   applySessionCompletion,
   createInitialProgress,
+  evaluateBadges,
   generateDailyMix,
   getDueSrsItems,
+  getTodayKey,
+  isPianoThemeUnlocked,
   loadProgress,
   loadSettings,
+  recordChallengeCompletion,
   recordListeningQuizCompletion,
   saveProgress,
   saveSettings,
@@ -28,11 +32,13 @@ import {
 import {
   AppSettings,
   AppTab,
+  DailyMixDuration,
   DailyMixItem,
   Exercise,
   ExperienceLevel,
   InstrumentFocus,
   LearnerProgress,
+  MasteryConceptId,
   SessionMode,
 } from './types/theory';
 import { EntunedLogo } from './components/EntunedLogo';
@@ -91,6 +97,11 @@ export function App() {
     }
   }, [settings]);
 
+  const handleSelectTab = (tab: AppTab) => {
+    audioEngine.stopAll();
+    setActiveTab(tab);
+  };
+
   const handleOnboardingComplete = (level: ExperienceLevel, focus: InstrumentFocus) => {
     setProgress((prev) => applyOnboardingSelection(prev, level, focus));
     setShowOnboarding(false);
@@ -102,6 +113,7 @@ export function App() {
   };
 
   const handleStartNode = (nodeId: string) => {
+    audioEngine.stopAll();
     if (progress.hearts === 0) {
       setRunningSession({ nodeId, isRefillMode: true, mode: 'refill' });
       return;
@@ -110,6 +122,7 @@ export function App() {
   };
 
   const handleStartRefillDrill = () => {
+    audioEngine.stopAll();
     setRunningSession({
       nodeId: progress.activeNodeId || ALL_NODES[0].id,
       isRefillMode: true,
@@ -117,13 +130,28 @@ export function App() {
     });
   };
 
+  const handleChangeDailyMixDuration = (minutes: DailyMixDuration) => {
+    const todayKey = getTodayKey();
+    setProgress((prev) => {
+      const updated = { ...prev, preferredDailyMixMinutes: minutes };
+      const mix = generateDailyMix(updated, todayKey, minutes);
+      return { ...updated, dailyMix: mix };
+    });
+  };
+
   const handleStartDailyMix = () => {
-    const mix = generateDailyMix(progress);
+    audioEngine.stopAll();
+    const todayKey = getTodayKey();
+    const mix = generateDailyMix(progress, todayKey, progress.preferredDailyMixMinutes ?? 5);
     const exercises = mix.items
       .map((item) => exerciseLookup[item.exerciseId]?.exercise)
       .filter((x): x is Exercise => Boolean(x));
 
-    if (!progress.dailyMix || progress.dailyMix.dateKey !== mix.dateKey) {
+    if (
+      !progress.dailyMix ||
+      progress.dailyMix.dateKey !== mix.dateKey ||
+      progress.dailyMix.durationMinutes !== mix.durationMinutes
+    ) {
       setProgress((prev) => ({ ...prev, dailyMix: mix }));
     }
 
@@ -137,6 +165,7 @@ export function App() {
   };
 
   const handleStartSrsReview = () => {
+    audioEngine.stopAll();
     const due = getDueSrsItems(progress).slice(0, 5);
     const exercises = due
       .map((item) => exerciseLookup[item.exerciseId]?.exercise)
@@ -194,6 +223,7 @@ export function App() {
   };
 
   const handleCompleteSession = (result: {
+    sessionId: string;
     nodeId: string;
     correctCount: number;
     totalCount: number;
@@ -201,6 +231,9 @@ export function App() {
     isRefillMode: boolean;
     mode?: SessionMode;
     completedExerciseIds?: string[];
+    correctExerciseIds?: string[];
+    durationSeconds?: number;
+    conceptIds?: MasteryConceptId[];
   }) => {
     const outcome = applySessionCompletion(progress, result);
     if (outcome.streakJustLit) {
@@ -216,12 +249,58 @@ export function App() {
       streakJustLit: outcome.streakJustLit,
       newStreakDays: outcome.newStreakDays,
       xpEarned: outcome.xpEarned,
+      heartsRestored: outcome.heartsRestored,
       unlockedNodeTitle: outcome.unlockedNodeTitle,
       unitJustCompletedNumber: outcome.unitJustCompletedNumber,
       unitJustCompletedTitle: outcome.unitJustCompletedTitle,
       isNewPersonalBest: outcome.isNewPersonalBest,
       isPerfectScore: outcome.isPerfectScore,
     };
+  };
+
+  const handleCompleteListeningQuiz = (payload: {
+    correctCount: number;
+    totalCount: number;
+    category: 'notes' | 'intervals' | 'chords';
+    sessionId: string;
+    durationSeconds: number;
+  }) => {
+    const outcome = recordListeningQuizCompletion(progress, payload);
+    if (outcome.streakJustLit) {
+      setStreakJustLit(true);
+    }
+    setProgress(outcome.nextProgress);
+    return { xpEarned: outcome.xpEarned, passed: outcome.passed };
+  };
+
+  const handleCompleteChallenge = (payload: {
+    challengeKey: string;
+    correctCount: number;
+    totalCount: number;
+    baseXpReward: number;
+    conceptIds: MasteryConceptId[];
+    sessionId: string;
+    durationSeconds: number;
+  }) => {
+    const outcome = recordChallengeCompletion(progress, payload);
+    if (outcome.streakJustLit) {
+      setStreakJustLit(true);
+    }
+    setProgress(outcome.nextProgress);
+    return { xpEarned: outcome.xpEarned, passed: outcome.passed };
+  };
+
+  const handleExploreProgression = () => {
+    setProgress((prev) => {
+      const updated: LearnerProgress = {
+        ...prev,
+        chordProgressionsExplored: (prev.chordProgressionsExplored ?? 0) + 1,
+      };
+      return {
+        ...updated,
+        earnedBadgeIds: evaluateBadges(updated),
+      };
+    });
   };
 
   const navItems: { id: AppTab; label: string; icon: React.ReactNode }[] = [
@@ -257,7 +336,7 @@ export function App() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setActiveTab(item.id)}
+                      onClick={() => handleSelectTab(item.id)}
                       className={`relative tactile-btn w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 min-h-[44px] text-sm font-semibold transition-colors whitespace-nowrap ${
                         active
                           ? 'text-[var(--accent-primary)]'
@@ -342,7 +421,7 @@ export function App() {
                       sfxEnabled: !s.pianoAudioEnabled,
                     }))
                   }
-                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                 >
                   {settings.pianoAudioEnabled ? (
                     <Volume2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
@@ -383,7 +462,10 @@ export function App() {
                       })
                     }
                     onCompleteSession={handleCompleteSession}
-                    onExit={() => setRunningSession(null)}
+                    onExit={() => {
+                      audioEngine.stopAll();
+                      setRunningSession(null);
+                    }}
                     onOpenNextNode={
                       runningSession.mode === 'curriculum'
                         ? (() => {
@@ -391,6 +473,7 @@ export function App() {
                             const nextNode = idx >= 0 ? ALL_NODES[idx + 1] : undefined;
                             if (!nextNode) return undefined;
                             return () => {
+                              audioEngine.stopAll();
                               setStreakJustLit(false);
                               if (progress.hearts === 0) {
                                 setRunningSession({
@@ -432,6 +515,7 @@ export function App() {
                         setStreakJustLit(false);
                         handleStartDailyMix();
                       }}
+                      onChangeDailyMixDuration={handleChangeDailyMixDuration}
                       onStartSrsReview={() => {
                         setStreakJustLit(false);
                         handleStartSrsReview();
@@ -456,20 +540,25 @@ export function App() {
                           missedExercises: prev.missedExercises.filter((m) => m.exerciseId !== exId),
                         }))
                       }
-                      onCompleteListeningQuiz={(correct, total) =>
-                        setProgress((prev) => recordListeningQuizCompletion(prev, correct, total))
-                      }
+                      onCompleteListeningQuiz={handleCompleteListeningQuiz}
+                      onCompleteChallenge={handleCompleteChallenge}
+                      onExploreProgression={handleExploreProgression}
                     />
                   ) : activeTab === 'progress' ? (
                     <ProgressView progress={progress} settings={settings} />
                   ) : (
                     <SettingsView
                       settings={settings}
+                      progress={progress}
                       onUpdateSettings={setSettings}
                       onReplayOnboarding={() => setShowOnboarding(true)}
                       onResetProgress={() => {
                         const fresh = createInitialProgress();
                         setProgress(fresh);
+                        if (!isPianoThemeUnlocked(settings.pianoTheme, fresh)) {
+                          setSettings((s) => ({ ...s, pianoTheme: 'classic_slate' }));
+                        }
+                        setStreakJustLit(false);
                         setShowOnboarding(true);
                         setActiveTab('learn');
                       }}
@@ -493,7 +582,7 @@ export function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => handleSelectTab(item.id)}
                   className={`relative flex flex-col items-center justify-center min-h-[44px] rounded-lg transition-colors ${
                     active
                       ? 'text-[var(--accent-primary)]'

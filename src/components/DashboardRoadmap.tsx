@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Brain,
@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { ALL_NODES, UNITS, getNodeById, getUnitById } from '../data/curriculum';
-import { AppSettings, LearnerProgress } from '../types/theory';
+import { AppSettings, DailyMixDuration, LearnerProgress, MasteryConceptId } from '../types/theory';
 import {
   computeLevelFromXp,
   generateDailyMix,
@@ -21,6 +21,11 @@ import {
   getTodayKey,
   isNodeUnlocked,
 } from '../lib/storage';
+import {
+  MASTERY_LEVEL_META,
+  getMasteryDefinition,
+  mapExerciseToMasteryConcept,
+} from '../lib/mastery';
 import { StreakFlame } from './StreakFlame';
 import { AnimatedProgressBar } from './AnimatedProgressBar';
 
@@ -30,6 +35,7 @@ interface DashboardRoadmapProps {
   streakJustLit?: boolean;
   onStartNode: (nodeId: string) => void;
   onStartDailyMix: () => void;
+  onChangeDailyMixDuration: (minutes: DailyMixDuration) => void;
   onStartSrsReview: () => void;
   onOpenPracticeRefill: () => void;
   onDismissCheckinMessage: () => void;
@@ -41,6 +47,7 @@ export const DashboardRoadmap: React.FC<DashboardRoadmapProps> = ({
   streakJustLit = false,
   onStartNode,
   onStartDailyMix,
+  onChangeDailyMixDuration,
   onStartSrsReview,
   onOpenPracticeRefill,
   onDismissCheckinMessage,
@@ -56,8 +63,11 @@ export const DashboardRoadmap: React.FC<DashboardRoadmapProps> = ({
   const completedNodesCount = progress.completedNodeIds.length;
   const curriculumPct = Math.round((completedNodesCount / Math.max(1, totalCurriculumNodes)) * 100);
 
-  // Daily Mix & conditional SRS due reminder
-  const dailyMix = generateDailyMix(progress, todayKey);
+  const selectedMixDuration: DailyMixDuration = progress.preferredDailyMixMinutes ?? 5;
+  const dailyMix = useMemo(
+    () => generateDailyMix(progress, todayKey, selectedMixDuration),
+    [progress, todayKey, selectedMixDuration]
+  );
   const mixCompletedCount = dailyMix.completedExerciseIds.length;
   const mixTotalCount = dailyMix.items.length;
   const mixPct = mixTotalCount > 0 ? Math.round((mixCompletedCount / mixTotalCount) * 100) : 0;
@@ -66,8 +76,55 @@ export const DashboardRoadmap: React.FC<DashboardRoadmapProps> = ({
     .filter((i) => !dailyMix.claimedExerciseIds.includes(i.exerciseId))
     .reduce((sum, i) => sum + i.xpValue, 0);
 
+  const mixFocusPreview = useMemo(() => {
+    const labels: string[] = [];
+    for (const item of dailyMix.items) {
+      if (item.conceptId) {
+        const short = getMasteryDefinition(item.conceptId).shortLabel;
+        if (!labels.includes(short)) labels.push(short);
+      }
+      if (labels.length >= 4) break;
+    }
+    return labels;
+  }, [dailyMix.items]);
+
   const dueSrsItems = getDueSrsItems(progress);
   const topDueTags = Array.from(new Set(dueSrsItems.map((i) => i.conceptTag))).slice(0, 3);
+
+  const unitMasteryStats = useMemo(() => {
+    const map: Record<string, { masteredCount: number; topLabel: string | null }> = {};
+    for (const unit of UNITS) {
+      const cids = new Set<MasteryConceptId>();
+      for (const n of unit.nodes) {
+        for (const ex of n.exercises) {
+          cids.add(mapExerciseToMasteryConcept(ex, unit.id));
+        }
+      }
+      const records = Array.from(cids)
+        .map((cid) => progress.conceptMastery?.[cid])
+        .filter((r): r is NonNullable<typeof r> => Boolean(r));
+      const practiced = records.filter((r) => r.attempts > 0);
+      const masteredCount = records.filter((r) => r.level === 'mastered').length;
+      if (practiced.length === 0) {
+        map[unit.id] = { masteredCount: 0, topLabel: null };
+      } else {
+        const sorted = [...practiced].sort(
+          (a, b) => MASTERY_LEVEL_META[b.level].rank - MASTERY_LEVEL_META[a.level].rank
+        );
+        const avgRank = Math.round(
+          practiced.reduce((s, r) => s + MASTERY_LEVEL_META[r.level].rank, 0) / practiced.length
+        );
+        const levelKeys = Object.keys(MASTERY_LEVEL_META) as (keyof typeof MASTERY_LEVEL_META)[];
+        const avgLevel =
+          levelKeys.find((k) => MASTERY_LEVEL_META[k].rank === avgRank) ?? sorted[0].level;
+        map[unit.id] = {
+          masteredCount,
+          topLabel: MASTERY_LEVEL_META[avgLevel].shortLabel,
+        };
+      }
+    }
+    return map;
+  }, [progress.conceptMastery]);
 
   const hour = new Date().getHours();
   const greeting =
@@ -103,7 +160,7 @@ export const DashboardRoadmap: React.FC<DashboardRoadmapProps> = ({
               type="button"
               onClick={onDismissCheckinMessage}
               aria-label="Dismiss check-in note"
-              className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="rounded-lg p-2 min-h-[40px] min-w-[40px] flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -179,7 +236,7 @@ export const DashboardRoadmap: React.FC<DashboardRoadmapProps> = ({
         </div>
       </section>
 
-      {/* 2. Focal Action Row: Prominent Continue Learning + Compact Daily Mix */}
+      {/* 2. Focal Action Row: Prominent Continue Learning + Adaptive Daily Mix */}
       <section className="grid gap-5 lg:grid-cols-12 items-stretch">
         {/* Prominent Continue Learning Anchor */}
         <div className="lg:col-span-7 theme-surface rounded-2xl border p-6 sm:p-7 flex flex-col justify-between">
@@ -233,37 +290,62 @@ export const DashboardRoadmap: React.FC<DashboardRoadmapProps> = ({
           </div>
         </div>
 
-        {/* Compact Daily Mix Card */}
+        {/* Adaptive Daily Mix Card with 5 / 10 / 15 min selector & focus preview */}
         <div className="lg:col-span-5 theme-surface rounded-2xl border p-6 flex flex-col justify-between gap-4">
-          <div className="space-y-1.5">
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 text-xs font-mono-num">
               <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent-primary)]">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Daily Mix</span>
               </span>
-              <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
-                <Clock className="h-3 w-3" aria-hidden="true" />
-                <span>{dailyMix.estimatedMinutes} min</span>
-                {mixAvailableXp > 0 ? (
-                  <span className="ml-1 text-[var(--accent-primary)]">+{mixAvailableXp} XP</span>
-                ) : (
-                  <span className="ml-1 text-[var(--semantic-success)]">Done</span>
-                )}
-              </span>
+
+              <div
+                className="theme-subtle inline-flex items-center rounded-lg border p-0.5 gap-0.5"
+                role="group"
+                aria-label="Daily Mix length"
+              >
+                {([5, 10, 15] as DailyMixDuration[]).map((mins) => {
+                  const selected = selectedMixDuration === mins;
+                  return (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => onChangeDailyMixDuration(mins)}
+                      aria-pressed={selected}
+                      className={`rounded-md px-2 py-1 text-[11px] font-mono-num font-semibold transition-colors whitespace-nowrap ${
+                        selected
+                          ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {mins}m
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-              Daily 4-Part Practice
-            </h2>
-            <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
-              {mixRecommendedNode?.title ?? 'Next topic'}, recall checks, a piano drill, and a quick quiz.
-            </p>
+            <div>
+              <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+                Balanced {selectedMixDuration}-Minute Practice
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                {mixRecommendedNode?.title ?? 'Next topic'}
+                {mixFocusPreview.length > 0 ? ` · Focus: ${mixFocusPreview.join(' · ')}` : ''}
+              </p>
+            </div>
           </div>
 
           <div className="space-y-3">
             <div>
               <div className="flex items-center justify-between text-xs mb-1.5">
-                <span className="text-[var(--text-muted)]">Today’s session</span>
+                <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+                  <Clock className="h-3 w-3" aria-hidden="true" />
+                  <span>
+                    {mixTotalCount} exercises
+                    {mixAvailableXp > 0 ? ` · +${mixAvailableXp} XP` : ' · Complete'}
+                  </span>
+                </span>
                 <span className="font-mono-num font-medium text-[var(--text-primary)]">
                   {mixCompletedCount} / {mixTotalCount}
                 </span>
@@ -291,7 +373,7 @@ export const DashboardRoadmap: React.FC<DashboardRoadmapProps> = ({
                   ? 'Replay Daily Mix'
                   : mixCompletedCount > 0
                   ? 'Resume Daily Mix'
-                  : 'Start Daily Mix'}
+                  : `Start ${selectedMixDuration}m Daily Mix`}
               </span>
             </button>
           </div>
@@ -353,6 +435,7 @@ export const DashboardRoadmap: React.FC<DashboardRoadmapProps> = ({
             ).length;
             const unitUnlocked = unit.nodes.some((n) => isNodeUnlocked(n.id, progress));
             const unitComplete = completedInUnit === unit.nodes.length;
+            const unitMastery = unitMasteryStats[unit.id];
 
             return (
               <div
@@ -365,12 +448,20 @@ export const DashboardRoadmap: React.FC<DashboardRoadmapProps> = ({
               >
                 <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                   <div>
-                    <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] font-mono-num">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] font-mono-num">
                       <span>Unit {String(unit.number).padStart(2, '0')}</span>
                       <span aria-hidden="true">·</span>
                       <span>
                         {completedInUnit}/{unit.nodes.length} steps
                       </span>
+                      {unitMastery?.topLabel && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-[var(--accent-secondary)]">
+                            {unitMastery.topLabel}
+                          </span>
+                        </>
+                      )}
                       {unitComplete && (
                         <>
                           <span aria-hidden="true">·</span>

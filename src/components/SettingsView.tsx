@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { Monitor, Moon, RotateCcw, Sun, Trash2, Volume2 } from 'lucide-react';
+import { Lock, Monitor, Moon, RotateCcw, Sun, Trash2, Volume2 } from 'lucide-react';
 import { audioEngine } from '../lib/audioEngine';
-import { AppSettings, ThemePreference } from '../types/theory';
+import { PIANO_THEMES, isPianoThemeUnlocked } from '../lib/storage';
+import { AppSettings, LearnerProgress, PianoThemeId, ThemePreference } from '../types/theory';
 
 interface SettingsViewProps {
   settings: AppSettings;
+  progress: LearnerProgress;
   onUpdateSettings: (next: AppSettings) => void;
   onReplayOnboarding: () => void;
   onResetProgress: () => void;
@@ -50,8 +52,16 @@ const SettingToggleRow: React.FC<SettingToggleRowProps> = ({
   </div>
 );
 
+const PIANO_SWATCH: Record<PianoThemeId, { frame: string; key: string }> = {
+  classic_slate: { frame: '#0F172A', key: '#FCFBF8' },
+  concert_ebony: { frame: '#09090D', key: '#FFFEF9' },
+  ivory_rosewood: { frame: '#2C1814', key: '#FBF6EB' },
+  midnight_cyan: { frame: '#071628', key: '#22D3EE' },
+};
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
+  progress,
   onUpdateSettings,
   onReplayOnboarding,
   onResetProgress,
@@ -103,7 +113,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           Settings
         </h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Customize appearance, grand piano audio, keyboard labels, daily targets, and saved progress.
+          Customize appearance, piano finishes, grand piano audio, daily targets, and saved progress.
         </p>
       </div>
 
@@ -155,6 +165,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <span className="block text-[11px] text-[var(--text-muted)]">
                         {opt.detail}
                       </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-5 space-y-3">
+            <div>
+              <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                Piano Keybed Finish
+              </p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Unlock additional piano styles by completing units, reaching mastery, or building streaks.
+              </p>
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Piano keybed theme">
+              {PIANO_THEMES.map((pt) => {
+                const unlocked = isPianoThemeUnlocked(pt.id, progress);
+                const active = (settings.pianoTheme ?? 'classic_slate') === pt.id;
+                const swatch = PIANO_SWATCH[pt.id];
+                return (
+                  <button
+                    key={pt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={!unlocked}
+                    onClick={() => {
+                      if (unlocked) {
+                        onUpdateSettings({ ...settings, pianoTheme: pt.id });
+                      }
+                    }}
+                    className={`tactile-btn rounded-xl border p-3 min-h-[64px] text-left transition-colors flex items-start gap-3 ${
+                      !unlocked
+                        ? 'border-[var(--border-hairline)] bg-[var(--bg-subtle)]/65 opacity-70 cursor-not-allowed'
+                        : active
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    <span
+                      className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/15"
+                      style={{ backgroundColor: swatch.frame }}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className="h-3 w-3 rounded-sm"
+                        style={{ backgroundColor: swatch.key }}
+                      />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-display text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate">
+                          {pt.name}
+                        </span>
+                        {!unlocked && (
+                          <Lock className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" aria-hidden="true" />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
+                        {unlocked ? pt.description : pt.unlockRequirement}
+                      </p>
                     </div>
                   </button>
                 );

@@ -1,21 +1,82 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { motion } from 'motion/react';
-import { Award, CheckCircle2, Flame, Lock, Target, Trophy } from 'lucide-react';
-import { BADGES, UNITS } from '../data/curriculum';
-import { AppSettings, LearnerProgress } from '../types/theory';
 import {
+  Award,
+  BarChart3,
+  CheckCircle2,
+  Clock,
+  Flame,
+  Lock,
+  Music2,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Trophy,
+} from 'lucide-react';
+import { BADGES, UNITS } from '../data/curriculum';
+import { AppSettings, LearnerProgress, MasteryLevel } from '../types/theory';
+import {
+  PIANO_THEMES,
   WEEKLY_CHALLENGES,
   computeLevelFromXp,
+  computeWeeklyRecap,
   getLast7DateKeys,
   getTodayKey,
   getWeekKey,
+  isPianoThemeUnlocked,
 } from '../lib/storage';
+import {
+  MASTERY_CONCEPTS,
+  MASTERY_LEVEL_META,
+  getMasteryDefinition,
+  getRollingAccuracy,
+} from '../lib/mastery';
 import { AnimatedProgressBar } from './AnimatedProgressBar';
 import { StreakFlame } from './StreakFlame';
 
 interface ProgressViewProps {
   progress: LearnerProgress;
   settings: AppSettings;
+}
+
+function getMasteryTone(level: MasteryLevel): {
+  text: string;
+  bar: string;
+  border: string;
+} {
+  if (level === 'mastered') {
+    return {
+      text: 'text-[var(--semantic-success)]',
+      bar: 'bg-[var(--semantic-success)]',
+      border: 'border-[var(--semantic-success)]/45',
+    };
+  }
+  if (level === 'confident') {
+    return {
+      text: 'text-[var(--accent-primary)]',
+      bar: 'bg-[var(--accent-primary)]',
+      border: 'border-[var(--accent-primary)]/45',
+    };
+  }
+  if (level === 'developing') {
+    return {
+      text: 'text-[var(--accent-secondary)]',
+      bar: 'bg-[var(--accent-secondary)]',
+      border: 'border-[var(--accent-secondary)]/35',
+    };
+  }
+  if (level === 'learning') {
+    return {
+      text: 'text-[var(--semantic-warn)]',
+      bar: 'bg-[var(--semantic-warn)]',
+      border: 'border-[var(--border-strong)]',
+    };
+  }
+  return {
+    text: 'text-[var(--text-muted)]',
+    bar: 'bg-[var(--border-strong)]',
+    border: 'border-[var(--border-hairline)]',
+  };
 }
 
 export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }) => {
@@ -35,6 +96,11 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
       ? Math.round((progress.totalCorrectAnswers / progress.totalAnswered) * 100)
       : null;
 
+  const srsAccuracyPct =
+    (progress.srsAnswersTotal ?? 0) > 0
+      ? Math.round(((progress.srsAnswersCorrect ?? 0) / progress.srsAnswersTotal) * 100)
+      : null;
+
   const currentWeekKey = getWeekKey();
   const weeklyChallenge =
     progress.weeklyChallenge?.weekKey === currentWeekKey
@@ -48,14 +114,16 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
           claimedChallengeIds: [],
         };
 
+  const weeklyRecap = useMemo(() => computeWeeklyRecap(progress, todayKey), [progress, todayKey]);
+
   return (
     <div className="space-y-7">
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
-          Progress & Achievements
+          Progress & Mastery
         </h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Track your theory mastery, 7-day activity, personal best accuracy records, and unlocked trophies.
+          Track concept mastery, your weekly learning recap, 7-day activity, and unlocked musical rewards.
         </p>
       </div>
 
@@ -121,7 +189,167 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
         </div>
       </div>
 
-      {/* 7-Day Activity Chart (relocated from Home for cleaner dashboard) */}
+      {/* Weekly Learning Recap */}
+      <section aria-labelledby="weekly-recap-heading" className="theme-surface rounded-2xl border p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2
+              id="weekly-recap-heading"
+              className="font-display text-lg font-bold text-[var(--text-primary)] flex items-center gap-2"
+            >
+              <BarChart3 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span>7-Day Learning Recap</span>
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              Computed from your completed lessons, reviews, challenges, and ear sessions over the past 7 days.
+            </p>
+          </div>
+          <span className="font-mono-num text-xs font-semibold text-[var(--accent-primary)]">
+            +{weeklyRecap.xpEarnedThisWeek} XP past 7d
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="theme-subtle rounded-xl border p-4">
+            <p className="text-xs text-[var(--text-muted)]">Sessions Completed</p>
+            <p className="mt-1 font-mono-num text-xl font-bold text-[var(--text-primary)]">
+              {weeklyRecap.sessionsCount}
+            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">Past 7 days</p>
+          </div>
+
+          <div className="theme-subtle rounded-xl border p-4">
+            <p className="text-xs text-[var(--text-muted)] flex items-center gap-1">
+              <Clock className="h-3 w-3" aria-hidden="true" />
+              <span>Focused Practice</span>
+            </p>
+            <p className="mt-1 font-mono-num text-xl font-bold text-[var(--accent-primary)]">
+              {weeklyRecap.activeMinutes} min
+            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">Tracked active time</p>
+          </div>
+
+          <div className="theme-subtle rounded-xl border p-4">
+            <p className="text-xs text-[var(--text-muted)] flex items-center gap-1">
+              <TrendingUp className="h-3 w-3" aria-hidden="true" />
+              <span>Weekly Accuracy</span>
+            </p>
+            <p className="mt-1 font-mono-num text-xl font-bold text-[var(--semantic-success)]">
+              {weeklyRecap.accuracyPct !== null ? `${weeklyRecap.accuracyPct}%` : '—'}
+            </p>
+            <p className="mt-0.5 text-[11px] font-mono-num text-[var(--text-muted)]">
+              {weeklyRecap.accuracyDeltaPct !== null
+                ? `${weeklyRecap.accuracyDeltaPct >= 0 ? '+' : ''}${weeklyRecap.accuracyDeltaPct}% vs prior week`
+                : 'Complete sessions to track'}
+            </p>
+          </div>
+
+          <div className="theme-subtle rounded-xl border p-4">
+            <p className="text-xs text-[var(--text-muted)]">Mastered Concepts</p>
+            <p className="mt-1 font-mono-num text-xl font-bold text-[var(--accent-secondary)]">
+              {weeklyRecap.masteredCount} / {MASTERY_CONCEPTS.length}
+            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">Full mastery stage</p>
+          </div>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="theme-subtle rounded-xl border p-4 space-y-1.5">
+            <p className="font-display text-xs font-bold uppercase tracking-wide text-[var(--semantic-success)]">
+              Strongest Areas
+            </p>
+            {weeklyRecap.strongestConcepts.length > 0 ? (
+              <p className="text-sm text-[var(--text-primary)]">
+                {weeklyRecap.strongestConcepts
+                  .map(
+                    (c) =>
+                      `${getMasteryDefinition(c.conceptId).title} (${Math.round(
+                        getRollingAccuracy(c) * 100
+                      )}%)`
+                  )
+                  .join(' · ')}
+              </p>
+            ) : (
+              <p className="text-xs text-[var(--text-muted)]">
+                Answer a few exercises to highlight your strengths.
+              </p>
+            )}
+          </div>
+
+          <div className="theme-subtle rounded-xl border p-4 space-y-1.5">
+            <p className="font-display text-xs font-bold uppercase tracking-wide text-[var(--accent-primary)]">
+              Recommended Focus
+            </p>
+            <p className="text-sm text-[var(--text-secondary)]">{weeklyRecap.nextWeekFocus}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* 10-Concept Mastery Grid */}
+      <section aria-labelledby="concept-mastery-heading" className="theme-surface rounded-2xl border p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="concept-mastery-heading" className="font-display text-lg font-bold text-[var(--text-primary)]">
+              Theory Concept Mastery
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Mastery grows across sustained attempts and sessions, and adapts if recent accuracy dips.
+            </p>
+          </div>
+          <span className="font-mono-num text-xs text-[var(--text-muted)]">
+            {MASTERY_CONCEPTS.length} core concepts
+          </span>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {MASTERY_CONCEPTS.map((def) => {
+            const rec = progress.conceptMastery?.[def.id];
+            const attempts = rec?.attempts ?? 0;
+            const levelKey = rec?.level ?? 'not_started';
+            const meta = MASTERY_LEVEL_META[levelKey];
+            const tone = getMasteryTone(levelKey);
+            const accPct = rec && attempts > 0 ? Math.round(getRollingAccuracy(rec) * 100) : null;
+            const stagePct = Math.round((meta.rank / 4) * 100);
+
+            return (
+              <div
+                key={def.id}
+                className={`theme-subtle rounded-xl border p-4 space-y-2.5 ${tone.border}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-display text-sm font-bold text-[var(--text-primary)]">
+                      {def.title}
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)] mt-0.5">{def.description}</p>
+                  </div>
+                  <span className={`font-mono-num text-xs font-bold shrink-0 ${tone.text}`}>
+                    {meta.label}
+                  </span>
+                </div>
+
+                <AnimatedProgressBar
+                  percent={stagePct}
+                  colorClass={tone.bar}
+                  trackClass="bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
+                  heightClass="h-1.5"
+                />
+
+                <div className="flex items-center justify-between text-[11px] font-mono-num text-[var(--text-muted)]">
+                  <span>{def.unitHint}</span>
+                  <span>
+                    {attempts > 0
+                      ? `${accPct}% recent · ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}`
+                      : 'No attempts yet'}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 7-Day Activity Chart */}
       <div className="theme-surface rounded-2xl border p-6 space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -205,12 +433,14 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
             <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">100% accuracy runs</p>
           </div>
           <div className="theme-subtle rounded-xl border p-4">
-            <p className="text-xs text-[var(--text-muted)]">Daily Mixes & SRS</p>
+            <p className="text-xs text-[var(--text-muted)]">SRS & Daily Mix</p>
             <p className="mt-1 font-mono-num text-xl font-bold text-[var(--accent-secondary)]">
-              {(progress.dailyMixesCompleted ?? 0) + (progress.srsReviewsCompleted ?? 0)}
+              {progress.srsReviewsCompleted ?? 0} · {progress.dailyMixesCompleted ?? 0}
             </p>
             <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-              {progress.dailyMixesCompleted ?? 0} mixes · {progress.srsReviewsCompleted ?? 0} reviews
+              {srsAccuracyPct !== null
+                ? `${srsAccuracyPct}% SRS recall (${progress.srsAnswersCorrect}/${progress.srsAnswersTotal})`
+                : `${progress.srsReviewsCompleted ?? 0} reviews · ${progress.dailyMixesCompleted ?? 0} mixes`}
             </p>
           </div>
           <div className="theme-subtle rounded-xl border p-4">
@@ -218,7 +448,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
             <p className="mt-1 font-mono-num text-xl font-bold text-[var(--semantic-warn)]">
               {progress.listeningQuizzesCompleted ?? 0}
             </p>
-            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">Ear-training rounds</p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">Passed at 60%+ accuracy</p>
           </div>
         </div>
       </div>
@@ -292,7 +522,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
       {/* Unit Completion & Personal Best Accuracy */}
       <div className="theme-surface rounded-2xl border p-6 space-y-4">
         <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-          Unit Mastery & Personal Bests
+          Unit Completion & Personal Bests
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
           {UNITS.map((unit) => {
@@ -327,6 +557,61 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress, settings }
                   trackClass="bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
                   heightClass="h-2"
                 />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Musical Rewards: Unlockable Piano Keybeds */}
+      <div className="theme-surface rounded-2xl border p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+              <Music2 className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden="true" />
+              <span>Unlockable Piano Keybeds</span>
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              Earn custom grand piano finishes through theory milestones and equip them in Settings → Appearance.
+            </p>
+          </div>
+          <span className="font-mono-num text-xs text-[var(--text-muted)]">
+            {PIANO_THEMES.filter((t) => isPianoThemeUnlocked(t.id, progress)).length} / {PIANO_THEMES.length} unlocked
+          </span>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {PIANO_THEMES.map((theme) => {
+            const unlocked = isPianoThemeUnlocked(theme.id, progress);
+            const equipped = settings.pianoTheme === theme.id;
+            return (
+              <div
+                key={theme.id}
+                className={`rounded-xl border p-4 flex items-start justify-between gap-3 ${
+                  unlocked
+                    ? 'border-[var(--accent-primary)]/40 bg-[var(--bg-elevated)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75 opacity-80'
+                }`}
+              >
+                <div className="space-y-1">
+                  <p className="font-display text-sm font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                    <span>{theme.name}</span>
+                    {equipped && (
+                      <span className="font-mono-num text-[11px] font-semibold text-[var(--accent-primary)]">
+                        · Equipped
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-xs text-[var(--text-secondary)]">{theme.description}</p>
+                  <p className="font-mono-num text-[11px] text-[var(--text-muted)]">
+                    {unlocked ? 'Unlocked' : theme.unlockRequirement}
+                  </p>
+                </div>
+                {unlocked ? (
+                  <Sparkles className="h-4 w-4 text-[var(--accent-primary)] shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <Lock className="h-4 w-4 text-[var(--text-muted)] shrink-0 mt-0.5" aria-hidden="true" />
+                )}
               </div>
             );
           })}

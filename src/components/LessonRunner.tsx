@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
@@ -16,6 +16,7 @@ import {
 import { BADGES, getAllExercisesMap } from '../data/curriculum';
 import { audioEngine } from '../lib/audioEngine';
 import { buildRichExerciseFeedback } from '../lib/feedbackEngine';
+import { mapExerciseToMasteryConcept } from '../lib/mastery';
 import { midiToNoteName, midiToPitchClass } from '../lib/musicTheory';
 import { SessionCompletionOutcome, calculateSessionXpAndPass } from '../lib/storage';
 import {
@@ -24,6 +25,7 @@ import {
   Exercise,
   LessonNode,
   LearnerProgress,
+  MasteryConceptId,
   RichExerciseFeedback,
   SessionMode,
 } from '../types/theory';
@@ -48,6 +50,7 @@ interface LessonRunnerProps {
   onLoseHeart: () => number;
   onStartRefillFromOutOfHearts: () => void;
   onCompleteSession: (result: {
+    sessionId: string;
     nodeId: string;
     correctCount: number;
     totalCount: number;
@@ -55,6 +58,9 @@ interface LessonRunnerProps {
     isRefillMode: boolean;
     mode?: SessionMode;
     completedExerciseIds?: string[];
+    correctExerciseIds?: string[];
+    durationSeconds?: number;
+    conceptIds?: MasteryConceptId[];
   }) => Omit<SessionCompletionOutcome, 'nextProgress'>;
   onExit: () => void;
   onOpenNextNode?: () => void;
@@ -85,6 +91,10 @@ function useAnimatedCounter(target: number, enabled: boolean, durationMs = 650):
   }, [target, enabled, durationMs]);
 
   return value;
+}
+
+function makeSessionId(nodeId: string, mode: SessionMode): string {
+  return `${mode}-${nodeId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 export const LessonRunner: React.FC<LessonRunnerProps> = ({
@@ -139,27 +149,51 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
   const [stepIdx, setStepIdx] = useState(0);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [selectedStaffLetter, setSelectedStaffLetter] = useState<string | null>(null);
+  const [selectedStaffMidi, setSelectedStaffMidi] = useState<number | null>(null);
   const [selectedPianoMidi, setSelectedPianoMidi] = useState<number | null>(null);
   const [selectedChordMidis, setSelectedChordMidis] = useState<number[]>([]);
+  const [selectedSequenceIds, setSelectedSequenceIds] = useState<string[]>([]);
   const [checkedStatus, setCheckedStatus] = useState<'idle' | 'correct' | 'incorrect'>('idle');
   const [feedbackDetail, setFeedbackDetail] = useState<RichExerciseFeedback | null>(null);
+  const [secondChanceUsedIds, setSecondChanceUsedIds] = useState<string[]>([]);
+  const [isSecondAttemptSuccess, setIsSecondAttemptSuccess] = useState(false);
+
   const [correctCount, setCorrectCount] = useState(0);
   const [answeredExerciseIds, setAnsweredExerciseIds] = useState<string[]>([]);
+  const [correctExerciseIds, setCorrectExerciseIds] = useState<string[]>([]);
   const [outOfHearts, setOutOfHearts] = useState(false);
   const [summary, setSummary] = useState<Omit<SessionCompletionOutcome, 'nextProgress'> | null>(null);
 
+  const sessionIdRef = useRef<string>(makeSessionId(node.id, mode));
+  const sessionStartMsRef = useRef<number>(Date.now());
+  const submittedRef = useRef<boolean>(false);
+
   useEffect(() => {
+    audioEngine.stopAll();
+    sessionIdRef.current = makeSessionId(node.id, mode);
+    sessionStartMsRef.current = Date.now();
+    submittedRef.current = false;
+
     setStepIdx(0);
     setSelectedOptionId(null);
     setSelectedStaffLetter(null);
+    setSelectedStaffMidi(null);
     setSelectedPianoMidi(null);
     setSelectedChordMidis([]);
+    setSelectedSequenceIds([]);
     setCheckedStatus('idle');
     setFeedbackDetail(null);
+    setSecondChanceUsedIds([]);
+    setIsSecondAttemptSuccess(false);
     setCorrectCount(0);
     setAnsweredExerciseIds([]);
+    setCorrectExerciseIds([]);
     setOutOfHearts(false);
     setSummary(null);
+
+    return () => {
+      audioEngine.stopAll();
+    };
   }, [node.id, mode]);
 
   const animatedXp = useAnimatedCounter(
@@ -179,10 +213,13 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
   const resetInputs = () => {
     setSelectedOptionId(null);
     setSelectedStaffLetter(null);
+    setSelectedStaffMidi(null);
     setSelectedPianoMidi(null);
     setSelectedChordMidis([]);
+    setSelectedSequenceIds([]);
     setCheckedStatus('idle');
     setFeedbackDetail(null);
+    setIsSecondAttemptSuccess(false);
   };
 
   const canCheckExercise = (): boolean => {
@@ -190,11 +227,15 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
     if (
       currentExercise.type === 'multiple_choice' ||
       currentExercise.type === 'interval_match' ||
-      currentExercise.type === 'rhythm_count'
+      currentExercise.type === 'rhythm_count' ||
+      currentExercise.type === 'predict_next'
     ) {
       return selectedOptionId !== null;
     }
     if (currentExercise.type === 'staff_note') {
+      if (currentExercise.staffMode === 'pick_on_staff') {
+        return selectedStaffMidi !== null;
+      }
       return selectedStaffLetter !== null;
     }
     if (currentExercise.type === 'piano_key') {
@@ -202,6 +243,12 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
     }
     if (currentExercise.type === 'chord_build') {
       return selectedChordMidis.length > 0;
+    }
+    if (currentExercise.type === 'sequence_order') {
+      return (
+        selectedSequenceIds.length > 0 &&
+        selectedSequenceIds.length === (currentExercise.sequenceItems?.length ?? 0)
+      );
     }
     return false;
   };
@@ -211,11 +258,15 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
     if (
       currentExercise.type === 'multiple_choice' ||
       currentExercise.type === 'interval_match' ||
-      currentExercise.type === 'rhythm_count'
+      currentExercise.type === 'rhythm_count' ||
+      currentExercise.type === 'predict_next'
     ) {
       return selectedOptionId === currentExercise.correctOptionId;
     }
     if (currentExercise.type === 'staff_note' && currentExercise.targetStaffNote) {
+      if (currentExercise.staffMode === 'pick_on_staff') {
+        return selectedStaffMidi === currentExercise.targetStaffNote.midi;
+      }
       const targetLetter = midiToPitchClass(currentExercise.targetStaffNote.midi).replace('#', '');
       return selectedStaffLetter === targetLetter;
     }
@@ -232,12 +283,19 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
       if (targetPcs.size !== userPcs.size) return false;
       return Array.from(targetPcs).every((pc) => userPcs.has(pc));
     }
+    if (currentExercise.type === 'sequence_order' && currentExercise.correctSequenceOrder) {
+      if (selectedSequenceIds.length !== currentExercise.correctSequenceOrder.length) return false;
+      return currentExercise.correctSequenceOrder.every(
+        (id, idx) => selectedSequenceIds[idx] === id
+      );
+    }
     return false;
   };
 
   const handleCheck = () => {
-    if (!currentExercise) return;
+    if (!currentExercise || checkedStatus !== 'idle') return;
     const isCorrect = evaluateExercise();
+    const isSecondTry = secondChanceUsedIds.includes(currentExercise.id);
     const unitId = exerciseLookup[currentExercise.id]?.unitId ?? node.unitId;
 
     const rich = buildRichExerciseFeedback(
@@ -245,23 +303,35 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
       {
         selectedOptionId,
         selectedStaffLetter,
+        selectedStaffMidi,
         selectedPianoMidi,
         selectedChordMidis,
+        selectedSequenceIds,
       },
       isCorrect,
       unitId,
       exerciseIdx
     );
     setFeedbackDetail(rich);
-    setAnsweredExerciseIds((prev) =>
-      prev.includes(currentExercise.id) ? prev : [...prev, currentExercise.id]
-    );
 
-    onAnswerEvaluated?.(currentExercise, unitId, isCorrect);
+    // Record SRS / mastery & accuracy ONLY on the initial check (prevents second-chance XP/accuracy inflation)
+    if (!isSecondTry) {
+      setAnsweredExerciseIds((prev) =>
+        prev.includes(currentExercise.id) ? prev : [...prev, currentExercise.id]
+      );
+      onAnswerEvaluated?.(currentExercise, unitId, isCorrect);
+    }
 
     if (isCorrect) {
       setCheckedStatus('correct');
-      setCorrectCount((c) => c + 1);
+      if (!isSecondTry) {
+        setCorrectCount((c) => c + 1);
+        setCorrectExerciseIds((prev) =>
+          prev.includes(currentExercise.id) ? prev : [...prev, currentExercise.id]
+        );
+      } else {
+        setIsSecondAttemptSuccess(true);
+      }
       audioEngine.playCorrectChime();
       if (currentExercise.type === 'chord_build' && selectedChordMidis.length > 0) {
         audioEngine.playChord(selectedChordMidis, 1.0, 35);
@@ -269,14 +339,24 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
     } else {
       setCheckedStatus('incorrect');
       audioEngine.playIncorrectTone();
-      onRecordMistake(currentExercise);
-      if (mode === 'curriculum') {
-        const remaining = onLoseHeart();
-        if (remaining <= 0) {
-          setOutOfHearts(true);
+      if (!isSecondTry) {
+        onRecordMistake(currentExercise);
+        if (mode === 'curriculum') {
+          const remaining = onLoseHeart();
+          if (remaining <= 0) {
+            setOutOfHearts(true);
+          }
         }
       }
     }
+  };
+
+  const handleTryAnotherAttempt = () => {
+    if (!currentExercise || outOfHearts) return;
+    setSecondChanceUsedIds((prev) =>
+      prev.includes(currentExercise.id) ? prev : [...prev, currentExercise.id]
+    );
+    resetInputs();
   };
 
   const handleRetryLesson = () => {
@@ -284,25 +364,31 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
       onStartRefillFromOutOfHearts();
       return;
     }
+    audioEngine.stopAll();
+    sessionIdRef.current = makeSessionId(node.id, mode);
+    sessionStartMsRef.current = Date.now();
+    submittedRef.current = false;
+
     setStepIdx(0);
-    setSelectedOptionId(null);
-    setSelectedStaffLetter(null);
-    setSelectedPianoMidi(null);
-    setSelectedChordMidis([]);
-    setCheckedStatus('idle');
-    setFeedbackDetail(null);
+    resetInputs();
+    setSecondChanceUsedIds([]);
     setCorrectCount(0);
     setAnsweredExerciseIds([]);
+    setCorrectExerciseIds([]);
     setOutOfHearts(false);
     setSummary(null);
   };
 
   const handleAdvance = () => {
+    audioEngine.stopScheduledPlayback();
     if (stepIdx + 1 < totalSteps) {
       setStepIdx((s) => s + 1);
       resetInputs();
       return;
     }
+
+    if (submittedRef.current) return;
+    submittedRef.current = true;
 
     const totalQ = activeExercises.length;
     const { xpEarned } = calculateSessionXpAndPass(
@@ -310,10 +396,26 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
       correctCount,
       totalQ,
       mode === 'refill',
-      mode
+      mode,
+      { alreadyCompleted: progress.completedNodeIds.includes(node.id) }
+    );
+
+    const conceptIds = Array.from(
+      new Set(
+        activeExercises.map((ex) => {
+          const uId = exerciseLookup[ex.id]?.unitId ?? node.unitId;
+          return mapExerciseToMasteryConcept(ex, uId);
+        })
+      )
+    );
+
+    const durationSeconds = Math.max(
+      15,
+      Math.round((Date.now() - sessionStartMsRef.current) / 1000)
     );
 
     const outcome = onCompleteSession({
+      sessionId: sessionIdRef.current,
       nodeId: node.id,
       correctCount,
       totalCount: totalQ,
@@ -321,6 +423,9 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
       isRefillMode: mode === 'refill',
       mode,
       completedExerciseIds: answeredExerciseIds,
+      correctExerciseIds,
+      durationSeconds,
+      conceptIds,
     });
 
     if (outcome.passed) {
@@ -333,7 +438,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
   const playFeedbackDemo = (fb: RichExerciseFeedback) => {
     if (!fb.demoMidis || fb.demoMidis.length === 0) return;
     if (fb.demoKind === 'chord') {
-      audioEngine.playChord(fb.demoMidis, 1.25, 45);
+      audioEngine.playChord(fb.demoMidis, 1.25, 45, true);
     } else if (fb.demoKind === 'sequence') {
       audioEngine.playSequence(fb.demoMidis, 340, 0.65);
     } else {
@@ -386,7 +491,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
           <div className="space-y-2">
             <p className="text-xs font-mono-num text-[var(--text-muted)]">
               {mode === 'refill'
-                ? 'Practice Refill Complete'
+                ? 'Practice Refill Results'
                 : mode === 'daily_mix'
                 ? 'Daily Mix Complete'
                 : mode === 'srs_review'
@@ -401,7 +506,9 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               {summary.unitJustCompletedNumber
                 ? `Unit ${summary.unitJustCompletedNumber} Complete!`
                 : mode === 'refill'
-                ? 'Hearts refilled'
+                ? (summary.heartsRestored ?? 0) > 0
+                  ? 'Hearts restored'
+                  : 'Keep practicing to refill'
                 : mode === 'daily_mix'
                 ? 'Daily Mix complete!'
                 : mode === 'srs_review'
@@ -417,18 +524,15 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-md mx-auto">
               {summary.unitJustCompletedTitle
                 ? `You mastered "${summary.unitJustCompletedTitle}" and unlocked the next chapter.`
-                : mode === 'refill'
-                ? 'You completed the practice drill and restored +2 hearts.'
                 : mode === 'curriculum' && node.kind === 'lesson' && summary.passed
                 ? `Great work on "${node.title}".`
                 : summary.message}
             </p>
           </div>
 
-          {/* Core Stats with Animated XP Counter */}
           <div className="grid grid-cols-2 gap-3 max-w-sm mx-auto">
             <div className="theme-subtle rounded-xl border p-4">
-              <p className="text-xs text-[var(--text-muted)]">Accuracy</p>
+              <p className="text-xs text-[var(--text-muted)]">First-Try Accuracy</p>
               <p className="mt-1 font-mono-num text-xl font-bold text-[var(--text-primary)]">
                 {correctCount}/{totalQ}
                 <span className="ml-1.5 text-sm font-medium text-[var(--text-muted)]">
@@ -527,9 +631,9 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             </div>
           )}
 
-          {/* Actions */}
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-            {mode === 'curriculum' && node.kind === 'lesson' && !summary.passed ? (
+            {((mode === 'curriculum' && node.kind === 'lesson' && !summary.passed) ||
+              (mode === 'refill' && !summary.passed)) ? (
               <>
                 <button
                   type="button"
@@ -537,11 +641,18 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                   className="tactile-btn theme-cta inline-flex items-center gap-2 rounded-xl px-6 py-3 min-h-[44px] text-sm font-bold whitespace-nowrap shrink-0"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  <span>{progress.hearts <= 0 ? 'Refill hearts to retry' : 'Retry lesson'}</span>
+                  <span>
+                    {mode === 'curriculum' && progress.hearts <= 0
+                      ? 'Refill hearts to retry'
+                      : 'Retry drill'}
+                  </span>
                 </button>
                 <button
                   type="button"
-                  onClick={onExit}
+                  onClick={() => {
+                    audioEngine.stopAll();
+                    onExit();
+                  }}
                   className="tactile-btn theme-elevated inline-flex items-center gap-2 rounded-xl border px-6 py-3 min-h-[44px] text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
                 >
                   <span>Return to Roadmap</span>
@@ -559,7 +670,10 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={onExit}
+                  onClick={() => {
+                    audioEngine.stopAll();
+                    onExit();
+                  }}
                   className="tactile-btn theme-elevated inline-flex items-center gap-2 rounded-xl border px-6 py-3 min-h-[44px] text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
                 >
                   <span>Return to Roadmap</span>
@@ -568,7 +682,10 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             ) : (
               <button
                 type="button"
-                onClick={onExit}
+                onClick={() => {
+                  audioEngine.stopAll();
+                  onExit();
+                }}
                 className="tactile-btn theme-cta inline-flex items-center gap-2 rounded-xl px-7 py-3 min-h-[44px] text-sm font-bold whitespace-nowrap shrink-0"
               >
                 <span>Back to Dashboard</span>
@@ -596,7 +713,10 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
       <div className="flex items-center gap-4">
         <button
           type="button"
-          onClick={onExit}
+          onClick={() => {
+            audioEngine.stopAll();
+            onExit();
+          }}
           aria-label="Exit session"
           className="tactile-btn theme-surface flex h-11 w-11 items-center justify-center rounded-xl border text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0"
         >
@@ -671,6 +791,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 <InteractivePiano
                   highlightedMidis={currentConcept.visual.highlightedMidis}
                   showLabels={currentConcept.visual.showLabels ?? settings.showPianoLabels}
+                  pianoTheme={settings.pianoTheme}
                   compact
                 />
               </div>
@@ -723,6 +844,9 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-[var(--accent-secondary)]">
                 {currentExercise.conceptTag}
+                {secondChanceUsedIds.includes(currentExercise.id) && checkedStatus === 'idle'
+                  ? ' · Practice retry (unscored)'
+                  : ''}
               </p>
               <h2 className="font-display text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
                 {currentExercise.prompt}
@@ -747,8 +871,17 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               </div>
             )}
 
+            {currentExercise.type === 'predict_next' && currentExercise.patternStaffNotes && (
+              <MusicStaffSVG
+                clef={currentExercise.staffClef ?? 'treble'}
+                notes={currentExercise.patternStaffNotes}
+                showNoteNames
+              />
+            )}
+
             {(currentExercise.type === 'multiple_choice' ||
-              currentExercise.type === 'interval_match') &&
+              currentExercise.type === 'interval_match' ||
+              currentExercise.type === 'predict_next') &&
               currentExercise.options && (
                 <div className="grid gap-3">
                   {currentExercise.options.map((opt, idx) => {
@@ -830,36 +963,149 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             )}
 
             {currentExercise.type === 'staff_note' && currentExercise.targetStaffNote && (
-              <div className="space-y-4">
-                <MusicStaffSVG
-                  clef={currentExercise.staffClef ?? 'treble'}
-                  notes={[currentExercise.targetStaffNote]}
-                  showNoteNames={checkedStatus !== 'idle'}
-                />
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {(currentExercise.staffChoiceOptions ?? ['C', 'D', 'E', 'F']).map((letter) => {
-                    const targetLetter = midiToPitchClass(currentExercise.targetStaffNote!.midi).replace('#', '');
-                    const isSelected = selectedStaffLetter === letter;
-                    const isRight = checkedStatus !== 'idle' && letter === targetLetter;
-                    const isWrong = checkedStatus === 'incorrect' && isSelected && letter !== targetLetter;
+              currentExercise.staffMode === 'pick_on_staff' ? (
+                <div className="space-y-3">
+                  <MusicStaffSVG
+                    clef={currentExercise.staffClef ?? 'treble'}
+                    notes={[]}
+                    interactivePick
+                    selectedMidi={selectedStaffMidi}
+                    correctMidi={
+                      checkedStatus !== 'idle' ? currentExercise.targetStaffNote.midi : null
+                    }
+                    wrongMidi={
+                      checkedStatus === 'incorrect' &&
+                      selectedStaffMidi !== currentExercise.targetStaffNote.midi
+                        ? selectedStaffMidi
+                        : null
+                    }
+                    showNoteNames={checkedStatus !== 'idle'}
+                    disabled={checkedStatus !== 'idle'}
+                    onPickNote={(picked) => {
+                      if (checkedStatus !== 'idle') return;
+                      setSelectedStaffMidi(picked.midi);
+                    }}
+                  />
+                  <p className="text-xs font-mono-num text-[var(--text-muted)]">
+                    Placed note:{' '}
+                    <span className="text-[var(--text-primary)] font-semibold">
+                      {selectedStaffMidi !== null ? midiToNoteName(selectedStaffMidi) : 'Click a staff line or space'}
+                    </span>
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <MusicStaffSVG
+                    clef={currentExercise.staffClef ?? 'treble'}
+                    notes={[currentExercise.targetStaffNote]}
+                    showNoteNames={checkedStatus !== 'idle'}
+                  />
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {(currentExercise.staffChoiceOptions ?? ['C', 'D', 'E', 'F']).map((letter) => {
+                      const targetLetter = midiToPitchClass(currentExercise.targetStaffNote!.midi).replace('#', '');
+                      const isSelected = selectedStaffLetter === letter;
+                      const isRight = checkedStatus !== 'idle' && letter === targetLetter;
+                      const isWrong = checkedStatus === 'incorrect' && isSelected && letter !== targetLetter;
 
+                      return (
+                        <button
+                          key={letter}
+                          type="button"
+                          disabled={checkedStatus !== 'idle'}
+                          onClick={() => setSelectedStaffLetter(letter)}
+                          className={`tactile-btn rounded-xl border py-3.5 min-h-[48px] font-display text-lg font-bold transition-colors ${
+                            isRight
+                              ? 'border-[var(--semantic-success)] bg-[var(--semantic-success-soft)] text-[var(--text-primary)]'
+                              : isWrong
+                              ? 'border-[var(--semantic-danger)] bg-[var(--semantic-danger-soft)] text-[var(--text-primary)]'
+                              : isSelected
+                              ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
+                              : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]/60'
+                          }`}
+                        >
+                          {letter}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )
+            )}
+
+            {currentExercise.type === 'sequence_order' && currentExercise.sequenceItems && (
+              <div className="space-y-4">
+                <div className="theme-subtle rounded-xl border p-4 space-y-2">
+                  <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+                    <span>Your order ({selectedSequenceIds.length}/{currentExercise.sequenceItems.length})</span>
+                    {selectedSequenceIds.length > 0 && checkedStatus === 'idle' && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSequenceIds([])}
+                        className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                      >
+                        Reset order
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2 min-h-[44px] items-center">
+                    {selectedSequenceIds.length === 0 ? (
+                      <span className="text-xs text-[var(--text-muted)]">
+                        Tap the items below in order from first to last.
+                      </span>
+                    ) : (
+                      selectedSequenceIds.map((id, idx) => {
+                        const item = currentExercise.sequenceItems?.find((it) => it.id === id);
+                        const isRightSlot =
+                          checkedStatus !== 'idle' && currentExercise.correctSequenceOrder?.[idx] === id;
+                        const isWrongSlot =
+                          checkedStatus === 'incorrect' &&
+                          currentExercise.correctSequenceOrder?.[idx] !== id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            disabled={checkedStatus !== 'idle'}
+                            onClick={() =>
+                              setSelectedSequenceIds((prev) => prev.filter((x) => x !== id))
+                            }
+                            className={`tactile-btn inline-flex items-center gap-2 rounded-lg border px-3 py-2 min-h-[40px] text-xs font-semibold ${
+                              isRightSlot
+                                ? 'border-[var(--semantic-success)] bg-[var(--semantic-success-soft)] text-[var(--text-primary)]'
+                                : isWrongSlot
+                                ? 'border-[var(--semantic-danger)] bg-[var(--semantic-danger-soft)] text-[var(--text-primary)]'
+                                : 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <span className="font-mono-num text-[var(--accent-primary)]">{idx + 1}.</span>
+                            <span>{item?.label ?? id}</span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2.5">
+                  {currentExercise.sequenceItems.map((item) => {
+                    const alreadyUsed = selectedSequenceIds.includes(item.id);
                     return (
                       <button
-                        key={letter}
+                        key={item.id}
                         type="button"
-                        disabled={checkedStatus !== 'idle'}
-                        onClick={() => setSelectedStaffLetter(letter)}
-                        className={`tactile-btn rounded-xl border py-3.5 min-h-[48px] font-display text-lg font-bold transition-colors ${
-                          isRight
-                            ? 'border-[var(--semantic-success)] bg-[var(--semantic-success-soft)] text-[var(--text-primary)]'
-                            : isWrong
-                            ? 'border-[var(--semantic-danger)] bg-[var(--semantic-danger-soft)] text-[var(--text-primary)]'
-                            : isSelected
-                            ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
-                            : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]/60'
+                        disabled={checkedStatus !== 'idle' || alreadyUsed}
+                        onClick={() => {
+                          if (typeof item.midi === 'number') {
+                            audioEngine.playNote(item.midi, 0.7, 0.7);
+                          }
+                          setSelectedSequenceIds((prev) => [...prev, item.id]);
+                        }}
+                        className={`tactile-btn rounded-xl border px-4 py-2.5 min-h-[44px] text-sm font-medium transition-colors ${
+                          alreadyUsed
+                            ? 'border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 text-[var(--text-muted)] opacity-45 cursor-not-allowed'
+                            : 'border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]'
                         }`}
                       >
-                        {letter}
+                        {item.label}
                       </button>
                     );
                   })}
@@ -871,6 +1117,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               <div className="space-y-3">
                 <InteractivePiano
                   showLabels={currentExercise.showKeyboardLabels ?? false}
+                  pianoTheme={settings.pianoTheme}
                   selectedMidis={selectedPianoMidi !== null && checkedStatus === 'idle' ? [selectedPianoMidi] : []}
                   correctMidis={
                     checkedStatus !== 'idle' && currentExercise.targetMidi !== undefined
@@ -901,6 +1148,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               <div className="space-y-3">
                 <InteractivePiano
                   showLabels={currentExercise.showKeyboardLabels ?? true}
+                  pianoTheme={settings.pianoTheme}
                   selectedMidis={checkedStatus === 'idle' ? selectedChordMidis : []}
                   correctMidis={
                     checkedStatus !== 'idle' ? currentExercise.targetChordMidis ?? [] : []
@@ -938,7 +1186,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => audioEngine.playChord(selectedChordMidis, 1.0, 35)}
+                        onClick={() => audioEngine.playChord(selectedChordMidis, 1.0, 35, true)}
                         className="text-xs font-medium text-[var(--accent-primary)] hover:underline py-1 px-2"
                       >
                         Hear chord
@@ -980,13 +1228,17 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                   <CheckCircle2 className="h-5 w-5 text-[var(--semantic-success)] shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
                     <p className="font-display text-sm font-bold text-[var(--text-primary)]">
-                      {feedbackDetail?.headline ?? 'Correct'}
+                      {isSecondAttemptSuccess
+                        ? 'Nice adjustment — you nailed it!'
+                        : feedbackDetail?.headline ?? 'Correct'}
                     </p>
                     {feedbackDetail?.whyRight ? (
                       <p className="mt-0.5 text-sm text-[var(--text-secondary)]">{feedbackDetail.whyRight}</p>
                     ) : (
                       <p className="mt-0.5 text-xs text-[var(--semantic-success)] font-medium">
-                        Keep that momentum going.
+                        {isSecondAttemptSuccess
+                          ? 'Second-try practice builds lasting recall.'
+                          : 'Keep that momentum going.'}
                       </p>
                     )}
                   </div>
@@ -1013,13 +1265,19 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                     <XCircle className="h-5 w-5 text-[var(--semantic-danger)] shrink-0 mt-0.5" aria-hidden="true" />
                     <div>
                       <p className="font-display text-base font-bold text-[var(--text-primary)]">
-                        {feedbackDetail?.headline ?? 'Not quite'}
+                        {feedbackDetail?.headline ?? 'Let’s unpack that'}
                       </p>
                       <p className="mt-1 text-sm text-[var(--text-primary)]">
-                        <span className="text-[var(--text-muted)]">Correct answer: </span>
+                        <span className="text-[var(--text-muted)]">Target answer: </span>
                         <strong className="text-[var(--semantic-success)]">
                           {feedbackDetail?.correctAnswerLabel}
                         </strong>
+                        {typeof feedbackDetail?.semitoneDistance === 'number' && (
+                          <span className="ml-2 font-mono-num text-xs text-[var(--text-muted)]">
+                            · {feedbackDetail.semitoneDistance} semitone
+                            {feedbackDetail.semitoneDistance === 1 ? '' : 's'}
+                          </span>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -1028,7 +1286,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                     <button
                       type="button"
                       onClick={() => playFeedbackDemo(feedbackDetail)}
-                      className="tactile-btn theme-surface inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-primary)]/40 px-3 py-2 min-h-[40px] text-xs font-semibold text-[var(--accent-primary)] hover:border-[var(--accent-primary)]"
+                      className="tactile-btn theme-surface inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-primary)]/40 px-3 py-2 min-h-[40px] text-xs font-semibold text-[var(--accent-primary)] hover:border-[var(--accent-primary)] whitespace-nowrap"
                     >
                       <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Hear right answer</span>
@@ -1042,6 +1300,13 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                       <div className="theme-surface rounded-lg border border-[var(--semantic-danger)]/30 px-3.5 py-2.5 text-[var(--text-primary)]">
                         <span className="font-semibold text-[var(--semantic-danger)]">Why that missed: </span>
                         {feedbackDetail.whyWrong}
+                      </div>
+                    )}
+
+                    {feedbackDetail.noteBreakdown && feedbackDetail.noteBreakdown.length > 0 && (
+                      <div className="theme-surface rounded-lg border px-3.5 py-2.5 text-xs text-[var(--text-secondary)] font-mono-num">
+                        <span className="font-semibold text-[var(--text-primary)]">Note breakdown: </span>
+                        {feedbackDetail.noteBreakdown.join(' · ')}
                       </div>
                     )}
 
@@ -1060,6 +1325,16 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                       </div>
                     </div>
 
+                    {feedbackDetail.staffDemoNotes &&
+                      feedbackDetail.staffDemoNotes.length > 0 &&
+                      currentExercise.type !== 'staff_note' && (
+                        <MusicStaffSVG
+                          clef={feedbackDetail.staffClef ?? 'treble'}
+                          notes={feedbackDetail.staffDemoNotes}
+                          showNoteNames
+                        />
+                      )}
+
                     {feedbackDetail.demoMidis &&
                       feedbackDetail.demoMidis.length > 0 &&
                       currentExercise.type !== 'piano_key' &&
@@ -1070,6 +1345,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                           </p>
                           <InteractivePiano
                             highlightedMidis={feedbackDetail.demoMidis}
+                            pianoTheme={settings.pianoTheme}
                             showLabels
                             compact
                           />
@@ -1086,7 +1362,17 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                   </div>
                 )}
 
-                <div className="flex justify-end pt-1">
+                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                  {!outOfHearts && !secondChanceUsedIds.includes(currentExercise.id) && (
+                    <button
+                      type="button"
+                      onClick={handleTryAnotherAttempt}
+                      className="tactile-btn theme-elevated inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] px-4 py-2.5 min-h-[44px] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)] whitespace-nowrap"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Try another attempt</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleAdvance}
@@ -1130,7 +1416,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                   Out of hearts
                 </h3>
                 <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-                  Run a quick 3-question practice drill to restore 2 hearts and keep going.
+                  Run a quick 3-question practice drill to restore up to 2 hearts and keep going.
                 </p>
               </div>
               <div className="flex flex-col gap-2.5">
@@ -1143,7 +1429,10 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={onExit}
+                  onClick={() => {
+                    audioEngine.stopAll();
+                    onExit();
+                  }}
                   className="tactile-btn theme-elevated w-full rounded-xl border px-5 py-2.5 min-h-[44px] text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Return to roadmap

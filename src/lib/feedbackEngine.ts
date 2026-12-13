@@ -1,11 +1,13 @@
-import { Exercise, RichExerciseFeedback } from '../types/theory';
+import { ClefType, Exercise, RichExerciseFeedback, StaffNoteSpec } from '../types/theory';
 import { getIntervalName, midiToNoteName, midiToPitchClass } from './musicTheory';
 
 export interface UserAnswerSnapshot {
   selectedOptionId?: string | null;
   selectedStaffLetter?: string | null;
+  selectedStaffMidi?: number | null;
   selectedPianoMidi?: number | null;
   selectedChordMidis?: number[];
+  selectedSequenceIds?: string[];
 }
 
 interface UnitPedagogy {
@@ -71,7 +73,8 @@ function getCorrectLabel(exercise: Exercise): string {
   if (
     (exercise.type === 'multiple_choice' ||
       exercise.type === 'interval_match' ||
-      exercise.type === 'rhythm_count') &&
+      exercise.type === 'rhythm_count' ||
+      exercise.type === 'predict_next') &&
     exercise.options
   ) {
     const match = exercise.options.find((o) => o.id === exercise.correctOptionId);
@@ -88,6 +91,11 @@ function getCorrectLabel(exercise: Exercise): string {
   }
   if (exercise.type === 'chord_build' && exercise.targetChordMidis) {
     return exercise.targetChordMidis.map((m) => midiToPitchClass(m)).join(' · ');
+  }
+  if (exercise.type === 'sequence_order' && exercise.sequenceItems && exercise.correctSequenceOrder) {
+    return exercise.correctSequenceOrder
+      .map((id) => exercise.sequenceItems?.find((it) => it.id === id)?.label ?? id)
+      .join(' → ');
   }
   return 'Correct answer';
 }
@@ -114,6 +122,43 @@ function getDemoAudioForExercise(exercise: Exercise): {
   if (exercise.type === 'staff_note' && exercise.targetStaffNote) {
     return { demoMidis: [exercise.targetStaffNote.midi], demoKind: 'note' };
   }
+  if (exercise.type === 'sequence_order' && exercise.sequenceItems && exercise.correctSequenceOrder) {
+    const midis = exercise.correctSequenceOrder
+      .map((id) => exercise.sequenceItems?.find((it) => it.id === id)?.midi)
+      .filter((m): m is number => typeof m === 'number');
+    if (midis.length > 0) return { demoMidis: midis, demoKind: 'sequence' };
+  }
+  return {};
+}
+
+function getStaffDemoForExercise(exercise: Exercise): {
+  staffDemoNotes?: StaffNoteSpec[];
+  staffClef?: ClefType;
+} {
+  if (exercise.type === 'staff_note' && exercise.targetStaffNote) {
+    return {
+      staffDemoNotes: [exercise.targetStaffNote],
+      staffClef: exercise.staffClef ?? 'treble',
+    };
+  }
+  if (exercise.type === 'interval_match' && exercise.audioPrompt?.midis && exercise.audioPrompt.midis.length >= 2) {
+    return {
+      staffDemoNotes: exercise.audioPrompt.midis.map((m) => ({ midi: m, duration: 'half' })),
+      staffClef: exercise.audioPrompt.midis[0] < 58 ? 'bass' : 'treble',
+    };
+  }
+  if (exercise.type === 'chord_build' && exercise.targetChordMidis?.length) {
+    return {
+      staffDemoNotes: exercise.targetChordMidis.map((m) => ({ midi: m, duration: 'quarter' })),
+      staffClef: exercise.targetChordMidis[0] < 57 ? 'bass' : 'treble',
+    };
+  }
+  if (exercise.patternStaffNotes?.length) {
+    return {
+      staffDemoNotes: exercise.patternStaffNotes,
+      staffClef: exercise.staffClef ?? 'treble',
+    };
+  }
   return {};
 }
 
@@ -138,7 +183,7 @@ function buildSpecificConceptTakeaway(exercise: Exercise, unitId: string): {
       conceptExplanation:
         'Middle C (C4) sits near the center of the piano and acts as the bridge ledger line between treble and bass clefs.',
       example: 'On the staff, Middle C sits on its own short ledger line directly below the treble staff (or above the bass staff).',
-      takeaway: 'Remember this: C4 is Middle C — left of the center 2-black-key pair.',
+      takeaway: 'C4 is Middle C — immediately left of the center 2-black-key pair.',
     };
   }
   if (tag.includes('treble') || tag.includes('bass') || tag.includes('ledger')) {
@@ -151,7 +196,7 @@ function buildSpecificConceptTakeaway(exercise: Exercise, unitId: string): {
           : 'In Treble Clef, spaces spell F-A-C-E and lines read E-G-B-D-F from bottom to top.',
       takeaway:
         exercise.staffClef === 'bass'
-          ? 'Bass Clef dots frame the F line (4th line); spaces spell All Cows Eat Grass (A-C-E-G).'
+          ? 'Bass Clef dots frame F3 (4th line); spaces spell All Cows Eat Grass (A-C-E-G).'
           : 'Treble spaces spell F-A-C-E from bottom to top.',
     };
   }
@@ -163,7 +208,15 @@ function buildSpecificConceptTakeaway(exercise: Exercise, unitId: string): {
       takeaway: 'Off-beat accents = syncopation; steady 1 & 3 accents = on-beat pulse.',
     };
   }
-  if (tag.includes('3rd') || tag.includes('5th') || tag.includes('4th') || tag.includes('tritone') || tag.includes('half step') || tag.includes('whole step')) {
+  if (
+    tag.includes('3rd') ||
+    tag.includes('5th') ||
+    tag.includes('4th') ||
+    tag.includes('tritone') ||
+    tag.includes('half step') ||
+    tag.includes('whole step') ||
+    tag.includes('interval')
+  ) {
     return {
       conceptExplanation:
         'Intervals depend on exact half-step count: Minor 2nd = 1, Major 2nd = 2, Minor 3rd = 3, Major 3rd = 4, Perfect 4th = 5, Tritone = 6, Perfect 5th = 7.',
@@ -195,13 +248,6 @@ function buildSpecificConceptTakeaway(exercise: Exercise, unitId: string): {
       takeaway: 'Maj7 = major triad + major 7th; Dom7 = major triad + minor 7th.',
     };
   }
-  if (tag.includes('cadence') || tag.includes('roman') || tag.includes('dominant') || tag.includes('diatonic')) {
-    return {
-      conceptExplanation: unitInfo.conceptSummary,
-      example: unitInfo.example,
-      takeaway: unitInfo.takeaway,
-    };
-  }
 
   return {
     conceptExplanation: unitInfo.conceptSummary,
@@ -219,11 +265,29 @@ export function buildRichExerciseFeedback(
 ): RichExerciseFeedback {
   const correctAnswerLabel = getCorrectLabel(exercise);
   const { demoMidis, demoKind } = getDemoAudioForExercise(exercise);
+  const { staffDemoNotes, staffClef } = getStaffDemoForExercise(exercise);
   const { conceptExplanation, example, takeaway } = buildSpecificConceptTakeaway(exercise, unitId);
+
+  let semitoneDistance: number | undefined;
+  let noteBreakdown: string[] | undefined;
+
+  if (exercise.type === 'interval_match' && exercise.audioPrompt?.midis && exercise.audioPrompt.midis.length >= 2) {
+    const [low, high] = exercise.audioPrompt.midis;
+    semitoneDistance = Math.abs(high - low);
+    noteBreakdown = [`${midiToNoteName(low)} → ${midiToNoteName(high)} (${semitoneDistance} semitones)`];
+  } else if (exercise.type === 'chord_build' && exercise.targetChordMidis?.length) {
+    const sorted = [...exercise.targetChordMidis].sort((a, b) => a - b);
+    noteBreakdown = sorted.map((m, idx) => {
+      if (idx === 0) return `${midiToPitchClass(m)} (Root)`;
+      const diff = ((m - sorted[0]) % 12 + 12) % 12;
+      return `${midiToPitchClass(m)} (+${diff} semitones · ${getIntervalName(diff)})`;
+    });
+  } else if (exercise.type === 'piano_key' && exercise.targetMidi !== undefined) {
+    noteBreakdown = [`Target key: ${midiToNoteName(exercise.targetMidi)}`];
+  }
 
   if (isCorrect) {
     const headline = CORRECT_HEADLINES[questionIndex % CORRECT_HEADLINES.length];
-    // Concise positive feedback; occasionally reinforce why it's right without interrupting flow
     const showBriefWhy = questionIndex % 2 === 0;
     return {
       isCorrect: true,
@@ -233,15 +297,23 @@ export function buildRichExerciseFeedback(
       conceptExplanation,
       example,
       takeaway,
+      semitoneDistance,
+      noteBreakdown,
+      staffDemoNotes,
+      staffClef,
       demoMidis,
       demoKind,
     };
   }
 
-  // Build context-aware diagnosis of why the user's answer was incorrect
   let whyWrong = 'That choice does not match the target pitch or rule for this prompt.';
 
-  if (exercise.type === 'piano_key' && exercise.targetMidi !== undefined && userAttempt.selectedPianoMidi !== null && userAttempt.selectedPianoMidi !== undefined) {
+  if (
+    exercise.type === 'piano_key' &&
+    exercise.targetMidi !== undefined &&
+    userAttempt.selectedPianoMidi !== null &&
+    userAttempt.selectedPianoMidi !== undefined
+  ) {
     const userMidi = userAttempt.selectedPianoMidi;
     const userNote = midiToNoteName(userMidi);
     const targetPc = midiToPitchClass(exercise.targetMidi);
@@ -249,15 +321,18 @@ export function buildRichExerciseFeedback(
 
     if (exercise.acceptAnyOctave) {
       const semiDiff = (((userMidi - exercise.targetMidi) % 12) + 12) % 12;
-      const distName = getIntervalName(Math.min(semiDiff, 12 - semiDiff));
-      whyWrong = `You tapped ${userNote} (${userPc}), which is ${distName} away from ${targetPc}.`;
+      const dist = Math.min(semiDiff, 12 - semiDiff);
+      semitoneDistance = dist;
+      whyWrong = `You tapped ${userNote} (${userPc}), which is ${getIntervalName(dist)} (${dist} semitone${dist === 1 ? '' : 's'}) away from ${targetPc}.`;
     } else if (userPc === targetPc && userMidi !== exercise.targetMidi) {
       const octDiff = Math.round((userMidi - exercise.targetMidi) / 12);
+      semitoneDistance = Math.abs(userMidi - exercise.targetMidi);
       whyWrong = `You tapped ${userNote} — right note letter (${userPc}), but ${
         octDiff > 0 ? 'an octave too high' : 'an octave too low'
       }. The prompt asked specifically for ${correctAnswerLabel}.`;
     } else {
       const diff = userMidi - exercise.targetMidi;
+      semitoneDistance = Math.abs(diff);
       const dir = diff > 0 ? 'higher (to the right)' : 'lower (to the left)';
       whyWrong = `You tapped ${userNote}, which is ${Math.abs(diff)} half ${
         Math.abs(diff) === 1 ? 'step' : 'steps'
@@ -287,22 +362,44 @@ export function buildRichExerciseFeedback(
     }
     whyWrong = `${parts.join(', ')}.`;
   } else if (exercise.type === 'staff_note' && exercise.targetStaffNote) {
-    const picked = userAttempt.selectedStaffLetter ?? 'none';
+    const clefLabel = (exercise.staffClef ?? 'treble') === 'bass' ? 'Bass' : 'Treble';
     const targetNote = midiToNoteName(
       exercise.targetStaffNote.midi,
       Boolean(exercise.targetStaffNote.preferFlat)
     );
-    const clefLabel = (exercise.staffClef ?? 'treble') === 'bass' ? 'Bass' : 'Treble';
-    whyWrong = `You chose ${picked}, while that note position on the ${clefLabel} staff reads as ${targetNote}.`;
+    if (exercise.staffMode === 'pick_on_staff' && typeof userAttempt.selectedStaffMidi === 'number') {
+      const pickedName = midiToNoteName(userAttempt.selectedStaffMidi);
+      const diff = Math.abs(userAttempt.selectedStaffMidi - exercise.targetStaffNote.midi);
+      semitoneDistance = diff;
+      whyWrong = `You placed the note on ${pickedName}, while ${targetNote} sits ${
+        userAttempt.selectedStaffMidi > exercise.targetStaffNote.midi ? 'lower' : 'higher'
+      } on the ${clefLabel} staff.`;
+    } else {
+      const picked = userAttempt.selectedStaffLetter ?? 'none';
+      whyWrong = `You chose ${picked}, while that note position on the ${clefLabel} staff reads as ${targetNote}.`;
+    }
+  } else if (
+    exercise.type === 'sequence_order' &&
+    exercise.sequenceItems &&
+    exercise.correctSequenceOrder
+  ) {
+    const userLabels = (userAttempt.selectedSequenceIds ?? []).map(
+      (id) => exercise.sequenceItems?.find((it) => it.id === id)?.label ?? id
+    );
+    whyWrong =
+      userLabels.length > 0
+        ? `You ordered: ${userLabels.join(' → ')}. Check how each step progresses cleanly in pitch or scale order.`
+        : 'Complete the sequence order from first to last.';
   } else if (
     (exercise.type === 'multiple_choice' ||
       exercise.type === 'interval_match' ||
-      exercise.type === 'rhythm_count') &&
+      exercise.type === 'rhythm_count' ||
+      exercise.type === 'predict_next') &&
     exercise.options
   ) {
     const pickedOpt = exercise.options.find((o) => o.id === userAttempt.selectedOptionId);
     if (pickedOpt) {
-      whyWrong = `You picked "${pickedOpt.label}", which doesn't fit here: ${exercise.explanation}`;
+      whyWrong = `You picked "${pickedOpt.label}", which doesn't match here: ${exercise.explanation}`;
     } else {
       whyWrong = exercise.explanation;
     }
@@ -316,6 +413,10 @@ export function buildRichExerciseFeedback(
     conceptExplanation: `${exercise.explanation} ${conceptExplanation}`,
     example,
     takeaway,
+    semitoneDistance,
+    noteBreakdown,
+    staffDemoNotes,
+    staffClef,
     demoMidis,
     demoKind,
   };
